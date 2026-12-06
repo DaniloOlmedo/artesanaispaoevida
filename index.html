@@ -664,8 +664,16 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
 
   <div class="painel">
     <div class="cab-painel"><h2>📑 DRE — Demonstração do Resultado</h2>
-      <div><select id="anoDre" style="width:auto" onchange="renderDRE()" aria-label="Ano do DRE"></select></div></div>
-    <div class="tabela-wrap"><table class="tabela" id="tabelaDre"><thead id="dreCab"></thead><tbody id="dreCorpo"></tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="anoDre" style="width:auto" onchange="DRE_SEL='ano';renderDRE()" aria-label="Ano do DRE"></select><select id="mesDre" style="width:auto" onchange="DRE_SEL=this.value;renderDRE()" aria-label="Mês do DRE"></select></div></div>
+    <div class="seg" id="segDre" style="margin:6px 0"><button type="button" data-m="compras" onclick="dreModoSet('compras')">Custo pelas compras do mês</button><button type="button" data-m="fichas" onclick="dreModoSet('fichas')">Custo pelas fichas técnicas</button></div>
+    <div class="dica" id="dicaModoDre"></div>
+    <div class="grade" id="dreCards" style="margin:10px 0"></div>
+    <h3 id="dreTitulo" style="margin:14px 0 4px"></h3>
+    <div class="resultado" id="dreConta"></div>
+    <h3 style="margin:16px 0 4px">Mês a mês <small class="suave">(toque em um mês para ver a conta dele)</small></h3>
+    <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Mês</th><th class="n">Vendas</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">Margem</th></tr></thead><tbody id="dreMeses"></tbody></table></div>
+    <details style="margin:12px 0"><summary><b>Ver tabela completa, com todas as linhas mês por mês</b></summary>
+      <div class="tabela-wrap"><table class="tabela" id="tabelaDre"><thead id="dreCab"></thead><tbody id="dreCorpo"></tbody></table></div></details>
     <div class="aviso" id="avisoDre"></div>
     <div class="grupo-botoes"><button class="btn cinza" type="button" onclick="exportarDreCSV()">⬇️ DRE do ano (CSV)</button></div>
   </div>
@@ -6066,8 +6074,12 @@ function corrigirVendasArquivadas(){
   Object.keys(VENDAS_ARQUIVADAS_MES).forEach(ym => { if(r[ym] && !r[ym].fat) Object.assign(r[ym], VENDAS_ARQUIVADAS_MES[ym]); });
   BD.config.vendasArqMigradas = true; salvar('config');
 }
-/* ---------- DRE: Demonstração do Resultado do ano (custo = compras de insumos do mês; custos fixos do cadastro como estimativa) ---------- */
-function dreMes(mes){
+/* ---------- DRE: Demonstração do Resultado do ano ----------
+   Modo "compras": custo = compras de insumos do mês (dinheiro que saiu). Modo "fichas": custo = o que foi vendido × custo da ficha (prato/caixa conforme local ou viagem).
+   Custos fixos: estimativa do cadastro de Custos; se houver despesa real da mesma categoria no mês, vale a real. */
+let DRE_MODO = 'compras', DRE_SEL = 'ano';
+function dreModoSet(m){ DRE_MODO = m; renderDRE(); }
+function dreMes(mes, modo){
   const m = resultadoMes(mes);
   const desp = BD.despesas.filter(d => (d.data || '').startsWith(mes));
   const porCat = {}; desp.forEach(d => { const c = d.categoria || 'Sem categoria'; porCat[c] = r2((porCat[c] || 0) + d.valor); });
@@ -6081,27 +6093,35 @@ function dreMes(mes){
     const cats = {}; (BD.custos || []).forEach(c => { const k = c.cat || 'Sem categoria'; cats[k] = r2((cats[k] || 0) + (c.val || 0)); });
     Object.keys(cats).forEach(k => { fixoEst = r2(fixoEst + Math.max(0, cats[k] - (porCat[k] || 0))); });
   }
+  const usaFichas = modo === 'fichas' && m.custo > 0;
+  const custo = usaFichas ? r2(m.custo) : insumos;
+  const fallback = modo === 'fichas' && !usaFichas;
   const recLiq = r2(m.fat - m.taxas);
-  const lucroBruto = r2(recLiq - insumos);
-  const totalOutras = r2(soma(Object.keys(outras), k => outras[k]));
-  const resultado = r2(lucroBruto - totalOutras - semDetalhe - fixoEst - m.perdas);
-  return {ativo, fat: m.fat, taxas: m.taxas, recLiq, insumos, lucroBruto, outras, semDetalhe, fixoEst, perdas: m.perdas, resultado, custoFichas: m.custo};
+  const lucroBruto = r2(recLiq - custo);
+  const totalOutras = r2(soma(Object.keys(outras), k => outras[k]) + semDetalhe);
+  const resultado = r2(lucroBruto - totalOutras - fixoEst - m.perdas);
+  return {ativo, fat: m.fat, taxas: m.taxas, recLiq, custo, lucroBruto, outras, semDetalhe, totalOutras, fixoEst, perdas: m.perdas, resultado, custoFichas: m.custo, custoCompras: insumos, fallback};
 }
-function dreDados(ano){
-  const meses = []; for(let i = 1; i <= 12; i++){ const mes = ano + '-' + String(i).padStart(2, '0'); const d = dreMes(mes); if(d.ativo) meses.push({mes, ...d}); }
+function dreSomar(lista){
+  const t = {fat: 0, taxas: 0, recLiq: 0, custo: 0, lucroBruto: 0, outras: {}, semDetalhe: 0, totalOutras: 0, fixoEst: 0, perdas: 0, resultado: 0, custoFichas: 0, custoCompras: 0, fallback: false};
+  lista.forEach(x => {
+    ['fat', 'taxas', 'recLiq', 'custo', 'lucroBruto', 'semDetalhe', 'totalOutras', 'fixoEst', 'perdas', 'resultado', 'custoFichas', 'custoCompras'].forEach(k => t[k] = r2(t[k] + x[k]));
+    Object.keys(x.outras).forEach(c => t.outras[c] = r2((t.outras[c] || 0) + x.outras[c]));
+    if(x.fallback) t.fallback = true;
+  });
+  return t;
+}
+function dreDados(ano, modo){
+  const meses = []; for(let i = 1; i <= 12; i++){ const mes = ano + '-' + String(i).padStart(2, '0'); const d = dreMes(mes, modo); if(d.ativo) meses.push({mes, ...d}); }
   const cats = new Set(); meses.forEach(x => Object.keys(x.outras).forEach(k => cats.add(k)));
-  const catsOrd = Array.from(cats).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const tot = {fat: 0, taxas: 0, recLiq: 0, insumos: 0, lucroBruto: 0, outras: {}, semDetalhe: 0, fixoEst: 0, perdas: 0, resultado: 0, custoFichas: 0};
-  meses.forEach(x => { ['fat', 'taxas', 'recLiq', 'insumos', 'lucroBruto', 'semDetalhe', 'fixoEst', 'perdas', 'resultado', 'custoFichas'].forEach(k => tot[k] = r2(tot[k] + x[k])); catsOrd.forEach(c => tot.outras[c] = r2((tot.outras[c] || 0) + (x.outras[c] || 0))); });
-  return {meses, catsOrd, tot};
+  return {meses, catsOrd: Array.from(cats).sort((a, b) => a.localeCompare(b, 'pt-BR')), tot: dreSomar(meses)};
 }
-function dreLinhas(D){
-  // cada linha: [rótulo, tipo ('t' título/subtotal, 'n' normal, 'i' informativa), função(x) → valor]
+function dreLinhas(D, modo){
   const L = [];
   L.push(['Receita bruta (vendas)', 't', x => x.fat]);
   L.push(['(−) Taxas de pagamento e impostos', 'n', x => -x.taxas]);
   L.push(['= Receita líquida', 't', x => x.recLiq]);
-  L.push(['(−) Custo dos insumos (compras do mês)', 'n', x => -x.insumos]);
+  L.push([modo === 'fichas' ? '(−) Custo dos produtos vendidos (fichas)' : '(−) Custo dos insumos (compras do mês)', 'n', x => -x.custo]);
   L.push(['= Lucro bruto', 't', x => x.lucroBruto]);
   D.catsOrd.forEach(c => L.push(['(−) Despesas: ' + c, 'n', x => -(x.outras[c] || 0)]));
   if(D.tot.semDetalhe > 0) L.push(['(−) Despesas arquivadas (sem detalhe)', 'n', x => -x.semDetalhe]);
@@ -6110,33 +6130,64 @@ function dreLinhas(D){
   L.push(['= Resultado do período', 't', x => x.resultado]);
   L.push(['Margem líquida', 'i', x => x.fat > 0 ? fmt(x.resultado / x.fat * 100, 1) + '%' : '—']);
   L.push(['Margem bruta', 'i', x => x.fat > 0 ? fmt(x.lucroBruto / x.fat * 100, 1) + '%' : '—']);
+  L.push(['Para comparar: custo pelas compras', 'i', x => x.custoCompras > 0 ? brl(x.custoCompras) : '—']);
   L.push(['Para comparar: custo pelas fichas técnicas', 'i', x => x.custoFichas > 0 ? brl(x.custoFichas) : '—']);
   return L;
 }
+function dreRotuloMes(mes){ const n = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']; return n[parseInt(mes.slice(5, 7), 10) - 1] + ' de ' + mes.slice(0, 4); }
 function renderDRE(){
-  const sel = $('anoDre'); if(!sel) return;
+  const selAno = $('anoDre'); if(!selAno) return;
   const anos = new Set([mesAtual().slice(0, 4)]);
   [BD.vendas, BD.compras, BD.despesas].forEach(l => l.forEach(x => { if(x && x.data) anos.add(x.data.slice(0, 4)); }));
   Object.keys(BD.config.resumoArquivadoMes || {}).forEach(m => anos.add(m.slice(0, 4)));
-  const lista = Array.from(anos).sort().reverse(); const atual = sel.value && lista.includes(sel.value) ? sel.value : lista[0];
-  sel.innerHTML = lista.map(a => '<option' + (a === atual ? ' selected' : '') + '>' + a + '</option>').join('');
-  const D = dreDados(atual);
+  const lista = Array.from(anos).sort().reverse(); const ano = selAno.value && lista.includes(selAno.value) ? selAno.value : lista[0];
+  selAno.innerHTML = lista.map(a => '<option' + (a === ano ? ' selected' : '') + '>' + a + '</option>').join('');
+  const modo = DRE_MODO; const D = dreDados(ano, modo);
+  if(DRE_SEL !== 'ano' && !D.meses.some(x => x.mes === DRE_SEL)) DRE_SEL = 'ano';
+  $('mesDre').innerHTML = '<option value="ano"' + (DRE_SEL === 'ano' ? ' selected' : '') + '>Ano inteiro</option>' + D.meses.map(x => '<option value="' + x.mes + '"' + (DRE_SEL === x.mes ? ' selected' : '') + '>' + dreRotuloMes(x.mes) + '</option>').join('');
+  document.querySelectorAll('#segDre button').forEach(b => b.classList.toggle('on', b.dataset.m === modo));
+  $('dicaModoDre').textContent = modo === 'fichas'
+    ? 'Custo = o que foi vendido × custo da ficha técnica (já soma prato se for comer no local e caixa se for viagem). Só vale para as vendas lançadas no sistema.'
+    : 'Custo = o que você comprou de ingredientes e embalagens no mês (o dinheiro que realmente saiu). Cai no mês da compra, não no mês em que usa.';
+  const X = DRE_SEL === 'ano' ? D.tot : D.meses.find(x => x.mes === DRE_SEL);
+  const titulo = DRE_SEL === 'ano' ? 'Ano de ' + ano + ' (soma dos meses)' : dreRotuloMes(DRE_SEL);
+  const gastos = r2(X.fat - X.resultado); const marg = X.fat > 0 ? fmt(X.resultado / X.fat * 100, 1) + '% das vendas' : '';
+  $('dreCards').innerHTML = cardHTML('💰 Entrou (vendas)', brl(X.fat), '') + cardHTML('💸 Saiu (tudo)', brl(gastos), 'taxas, ingredientes, despesas, custos fixos e perdas') + cardHTML('✅ Sobrou', brl(X.resultado), marg, X.resultado < 0 ? 'laranja' : '');
+  $('dreTitulo').textContent = titulo;
+  const linha = (rot, dica, v, cls, forte) => '<div class="linha-kv"><span>' + (forte ? '<b>' + rot + '</b>' : rot) + (dica ? '<br><small class="suave">' + dica + '</small>' : '') + '</span><b class="' + (cls || '') + '">' + brl(v) + '</b></div>';
+  let h = '';
+  h += linha('Vendas', 'tudo que os clientes pagaram', X.fat, '', true);
+  h += linha('− Taxas de cartão/Pix e impostos', 'o que a maquininha e o governo ficam', -X.taxas, X.taxas > 0 ? 'erro' : '');
+  h += linha('= Sobrou das vendas depois das taxas', '', X.recLiq, '', true);
+  h += linha(modo === 'fichas' ? '− Ingredientes e embalagens usados nas vendas' : '− Ingredientes e embalagens comprados', modo === 'fichas' ? 'custo da ficha de cada produto vendido' : 'soma das compras do período', -X.custo, X.custo > 0 ? 'erro' : '');
+  h += linha('= Lucro bruto', 'o que sobra depois de pagar os ingredientes', X.lucroBruto, X.lucroBruto < 0 ? 'erro' : 'ok', true);
+  const cats = Object.keys(X.outras).filter(c => X.outras[c] > 0).sort((a, b) => X.outras[b] - X.outras[a]);
+  h += linha('− Outras despesas', cats.length ? cats.map(c => esc(c) + ' ' + brl(X.outras[c])).join(' • ') : 'nenhuma lançada', -X.totalOutras, X.totalOutras > 0 ? 'erro' : '');
+  h += linha('− Custos fixos (estimativa)', 'aluguel, energia, internet, celular, combustível — valores do cadastro de Custos', -X.fixoEst, X.fixoEst > 0 ? 'erro' : '');
+  h += linha('− Perdas', 'comida produzida que não foi vendida', -X.perdas, X.perdas > 0 ? 'erro' : '');
+  h += linha('= RESULTADO: o que sobrou de verdade', DRE_SEL === 'ano' ? 'soma dos meses do ano' : 'neste mês', X.resultado, X.resultado < 0 ? 'erro' : 'ok', true);
+  $('dreConta').innerHTML = h;
+  const linhaMes = (rot, x, sel, clique) => '<tr' + (clique ? ' onclick="' + clique + '" style="cursor:pointer' + (sel ? ';background:rgba(79,70,229,.12);font-weight:700' : '') + '"' : '') + '><td>' + rot + '</td><td class="n">' + brl(x.fat) + '</td><td class="n">' + brl(r2(x.fat - x.resultado)) + '</td><td class="n ' + (x.resultado < 0 ? 'erro' : 'ok') + '"><b>' + brl(x.resultado) + '</b></td><td class="n">' + (x.fat > 0 ? fmt(x.resultado / x.fat * 100, 0) + '%' : '—') + '</td></tr>';
+  $('dreMeses').innerHTML = D.meses.map(x => linhaMes(fmtMes(x.mes) + (x.fallback ? ' *' : ''), x, DRE_SEL === x.mes, "DRE_SEL='" + x.mes + "';renderDRE()")).join('') + linhaMes('<b>Ano ' + ano + '</b>', D.tot, DRE_SEL === 'ano', "DRE_SEL='ano';renderDRE()");
+  // tabela completa (recolhida)
   const fm = v => typeof v === 'string' ? v : brl(v);
-  $('dreCab').innerHTML = '<tr><th style="min-width:270px;position:sticky;left:0;background:#fff">DRE ' + atual + '</th>' + D.meses.map(x => '<th class="n">' + fmtMes(x.mes) + '</th>').join('') + '<th class="n">TOTAL</th></tr>';
-  $('dreCorpo').innerHTML = dreLinhas(D).map(([rot, tipo, f]) => {
+  $('dreCab').innerHTML = '<tr><th style="min-width:270px;position:sticky;left:0;background:#fff">DRE ' + ano + '</th>' + D.meses.map(x => '<th class="n">' + fmtMes(x.mes) + '</th>').join('') + '<th class="n">TOTAL</th></tr>';
+  $('dreCorpo').innerHTML = dreLinhas(D, modo).map(([rot, tipo, f]) => {
     const estilo = tipo === 't' ? ' style="font-weight:700;background:#f3f3f1"' : (tipo === 'i' ? ' class="suave"' : '');
     const fundo = tipo === 't' ? '#f3f3f1' : '#fff'; const stRot = ' style="min-width:270px;position:sticky;left:0;background:' + fundo + ';white-space:nowrap"';
-    const cel = (v, ult) => { const neg = typeof v === 'number' && v < 0 && tipo === 't'; return '<td class="n' + (neg ? ' erro' : '') + '" style="white-space:nowrap">' + fm(v) + '</td>'; };
-    const totX = tipo === 'i' && rot.startsWith('Para comparar') ? {...D.tot} : D.tot;
-    return '<tr' + estilo + '><td' + stRot + '>' + esc(rot) + '</td>' + D.meses.map(x => cel(f(x))).join('') + cel(f(totX)) + '</tr>';
+    const cel = v => '<td class="n' + (typeof v === 'number' && v < 0 && tipo === 't' ? ' erro' : '') + '" style="white-space:nowrap">' + fm(v) + '</td>';
+    return '<tr' + estilo + '><td' + stRot + '>' + esc(rot) + '</td>' + D.meses.map(x => cel(f(x))).join('') + cel(f(D.tot)) + '</tr>';
   }).join('') || '<tr><td>Sem dados neste ano.</td></tr>';
-  $('avisoDre').innerHTML = 'Custo dos insumos = o que foi comprado no mês (compras em Despesas, categoria "Insumos avulsos"), ou seja, o dinheiro que realmente saiu. Custos fixos (aluguel, energia, internet etc.) entram pela <b>estimativa</b> do cadastro de Custos; se houver despesa real da mesma categoria no mês, vale a real. O custo pelas fichas aparece só para comparação e não entra no resultado. Meses sem vendas lançadas (fev–mai/2026) usam o faturamento dos extratos.';
+  const fb = D.meses.filter(x => x.fallback).map(x => fmtMes(x.mes));
+  $('avisoDre').innerHTML = (modo === 'fichas' && fb.length ? '* Em ' + fb.join(', ') + ' não há vendas lançadas com custo de ficha; nesses meses foi usado o custo pelas compras. ' : '') +
+    'Custos fixos entram pela <b>estimativa</b> do cadastro de Custos; se houver despesa real da mesma categoria no mês, vale a real. Meses sem vendas lançadas (fev–mai/2026) usam o faturamento dos extratos.' +
+    (modo === 'fichas' ? ' O custo pelas fichas só cobre as vendas lançadas no sistema; onde o faturamento dos extratos é maior (ex.: janeiro), o custo fica baixo demais.' : '');
 }
 function exportarDreCSV(){
-  const sel = $('anoDre'); const ano = sel && sel.value ? sel.value : mesAtual().slice(0, 4); const D = dreDados(ano);
-  const cab = ['DRE ' + ano, ...D.meses.map(x => fmtMes(x.mes)), 'TOTAL'];
+  const sel = $('anoDre'); const ano = sel && sel.value ? sel.value : mesAtual().slice(0, 4); const D = dreDados(ano, DRE_MODO);
+  const cab = ['DRE ' + ano + (DRE_MODO === 'fichas' ? ' (custo pelas fichas)' : ' (custo pelas compras)'), ...D.meses.map(x => fmtMes(x.mes)), 'TOTAL'];
   const val = v => typeof v === 'string' ? v : numCSV(v);
-  baixarCSV('dre-' + ano + '.csv', cab, dreLinhas(D).map(([rot, , f]) => [rot, ...D.meses.map(x => val(f(x))), val(f(D.tot))]));
+  baixarCSV('dre-' + ano + '.csv', cab, dreLinhas(D, DRE_MODO).map(([rot, , f]) => [rot, ...D.meses.map(x => val(f(x))), val(f(D.tot))]));
 }
 function renderResumoAno(){
   const sel = $('anoResumo'); if(!sel) return;
