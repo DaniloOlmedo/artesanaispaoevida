@@ -563,6 +563,7 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
   <button class="nav-btn" data-p="compras" onclick="irPara('compras')">🧾 Compras</button>
   <button class="nav-btn" data-p="conciliacao" onclick="irPara('conciliacao')">🏦 Conciliação bancária</button>
   <button class="nav-btn" data-p="custos" onclick="irPara('custos')">💰 Custos</button>
+  <button class="nav-btn" data-p="pessoal" onclick="irPara('pessoal')">🧍 Pessoal</button>
   <button class="nav-btn" data-p="clientes" onclick="irPara('clientes')">👤 Clientes</button>
   <button class="nav-btn" data-p="locais" onclick="irPara('locais')">📍 Locais</button>
   <button class="nav-btn" data-p="dados" onclick="irPara('dados')">💾 Dados</button>
@@ -1717,6 +1718,64 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
 </section>
 
 <!-- ============ CUSTOS ============ -->
+<section id="pessoal" class="pagina">
+  <details class="ajuda-aba"><summary>❓ Como usar — 🧍 Pessoal</summary><div class="ajuda-corpo">
+    <ul>
+      <li><b>Anote tudo que sair</b>, até o dinheiro vivo: valor, tipo de gasto e forma de pagamento. Leva 10 segundos.</li>
+      <li>A semana vai de <b>segunda a domingo</b>. Toque numa barra do gráfico para ver outra semana.</li>
+      <li><b>Onde dá para economizar</b> mostra os tipos de gasto que mais pesam e quanto sobraria cortando um pouco de cada.</li>
+      <li><b>Trazer das notas de compras</b>: marque os itens pessoais que foram lançados como compra do negócio; eles saem das compras e vêm para cá.</li>
+      <li>Esta aba é <b>só sua</b>: não entra nas vendas nem no custo das fichas. No DRE aparece uma linha com os gastos pessoais.</li>
+    </ul>
+  </div></details>
+  <div class="painel">
+    <h2>🧍 Meus gastos pessoais</h2>
+    <div class="bloco-calc">
+      <div><label for="pData">Data</label><input type="date" id="pData"></div>
+      <div><label for="pValor">Valor (R$)</label><input type="text" id="pValor" inputmode="decimal" placeholder="0,00" onkeydown="if(event.key==='Enter')pesAnotar()"></div>
+      <div><label for="pCat">Tipo de gasto</label><select id="pCat"></select></div>
+      <div><label for="pForma">Pago em</label><select id="pForma"></select></div>
+      <div style="flex:2 1 220px"><label for="pDesc">O que foi (opcional)</label><input type="text" id="pDesc" placeholder="ex.: almoço, gasolina, farmácia" onkeydown="if(event.key==='Enter')pesAnotar()"></div>
+    </div>
+    <div class="grupo-botoes"><button class="btn" type="button" onclick="pesAnotar()">➕ Anotar gasto</button></div>
+  </div>
+  <div class="painel">
+    <div class="cab-painel"><h2 id="pesTitulo">Semana</h2>
+      <div class="grupo-botoes" style="margin:0"><button class="btn cinza" type="button" onclick="pesMoverSemana(-1)">◀ Semana anterior</button><button class="btn cinza" type="button" onclick="pesMoverSemana(0)">Hoje</button><button class="btn cinza" type="button" onclick="pesMoverSemana(1)">Próxima ▶</button></div></div>
+    <div class="grade" id="pesCards" style="margin:10px 0"></div>
+    <div class="dre-graf" id="pesGraf"></div>
+  </div>
+  <div class="painel">
+    <h2>💡 Onde dá para economizar (últimas 4 semanas)</h2>
+    <div id="pesEconomia"></div>
+  </div>
+  <div class="painel">
+    <h2>🎯 Meta para investir</h2>
+    <div class="bloco-calc">
+      <div><label for="pMeta">Quanto quero guardar por mês (R$)</label><input type="text" id="pMeta" inputmode="decimal" placeholder="0,00" onchange="pesSalvarMeta()"></div>
+    </div>
+    <div id="pesMeta" style="margin-top:8px"></div>
+  </div>
+  <div class="painel">
+    <h2>📝 Gastos da semana</h2>
+    <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Data</th><th>O que foi</th><th>Tipo</th><th>Pago em</th><th class="n">Valor</th><th></th></tr></thead><tbody id="pesLista"></tbody></table></div>
+    <div class="grupo-botoes"><button class="btn cinza" type="button" onclick="pesExportar()">⬇️ Todos os gastos pessoais (CSV)</button></div>
+  </div>
+  <div class="painel">
+    <details id="pesImp"><summary><b>🧾 Trazer gastos pessoais das notas de compras</b></summary>
+      <div class="dica" style="margin:8px 0">Marque os itens que eram pessoais. Eles saem da compra do negócio (o valor da nota e a despesa ligada diminuem) e entram aqui com a data da compra. Faça um backup em Dados antes.</div>
+      <div class="bloco-calc">
+        <div style="flex:2 1 200px"><label for="pImpBusca">Procurar (item ou mercado)</label><input type="text" id="pImpBusca" oninput="renderPesImport()" placeholder="ex.: sorvete, biscoito"></div>
+        <div><label for="pImpCat">Entrar como</label><select id="pImpCat"></select></div>
+        <div style="align-self:end"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pImpTodos" onchange="renderPesImport()"> mostrar também ingredientes</label></div>
+      </div>
+      <div class="tabela-wrap" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th></th><th>Data</th><th>Item</th><th>Mercado</th><th class="n">Valor</th></tr></thead><tbody id="pesImpLista"></tbody></table></div>
+      <div id="pesImpInfo" class="suave" style="margin:6px 0"></div>
+      <div class="grupo-botoes"><button class="btn" type="button" onclick="pesMoverCompras()">➡️ Mover os marcados para Pessoal</button></div>
+    </details>
+  </div>
+</section>
+
 <section id="custos" class="pagina">
   <details class="ajuda-aba"><summary>❓ Como usar — 💰 Custos</summary><div class="ajuda-corpo">
     <ul>
@@ -2187,10 +2246,10 @@ const CHAVES = {
   vendas:'vendas', compras:'compras', estoque:'estoque', estoqueComponentes:'estoqueComponentes', despesas:'despesas',
   config:'config', produtos:'produtos', perdas:'perdas', caixaDias:'caixaDias', totemStats:'totemStats', locais:'locais', fornecedores:'fornecedores', clientes:'clientes',
   etiquetaSabores:'etiquetaSabores', etiquetaLotes:'etiquetaLotes',
-  nutriIngredientes:'nutriIngredientes', nutriReceitas:'nutriReceitas', contasPagar:'contasPagar', conferenciasCartao:'conferenciasCartao', conciliacao:'conciliacao', dasMei:'dasMei', taras:'taras', getnetVendas:'getnetVendas'
+  nutriIngredientes:'nutriIngredientes', nutriReceitas:'nutriReceitas', contasPagar:'contasPagar', conferenciasCartao:'conferenciasCartao', conciliacao:'conciliacao', dasMei:'dasMei', taras:'taras', getnetVendas:'getnetVendas', pessoal:'pessoal'
 };
 const CHAVES_ANTIGAS = ['custos','taxas','insumos','fichas','formulasMassa','vendas','compras','estoque','estoqueComponentes','despesas'];
-const PADRAO_TIPO = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[]};
+const PADRAO_TIPO = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[]};
 const CONFIG_PADRAO = {
   arredondar:'90', taxaBase:'credito', volumeMensal:0, semEstoque:false, backupFechar:true,
   valoresComanda:false, imprimirAuto:false, meiLimite:81000, meiMeses:12, tema:'auto', consumoPadrao:'viagem', rodapeComanda:'',
@@ -2215,7 +2274,7 @@ const PRODUTOS_INICIAIS = [
   {nome:'💧 Água com Gás', preco:5.00, custo:0, categoria:'Bebidas'},
   {nome:'💧 Água sem Gás', preco:4.00, custo:0, categoria:'Bebidas'}
 ];
-const BD = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], receitaMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[]};
+const BD = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], receitaMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[]};
 const ESTADO = {erroGravacao:false, leituraCorrompida:[], avisoBackupFechado:false, ultimoSnapshot:0};
 let fichaAtual = null;      // id da ficha aberta
 let carrinhoAtual = [];
@@ -6115,12 +6174,12 @@ function dreMes(mes, modo){
   const lucroBruto = r2(recLiq - custo);
   const totalOutras = r2(soma(Object.keys(outras), k => outras[k]) + semDetalhe);
   const resultado = r2(lucroBruto - totalOutras - fixoEst - m.perdas);
-  return {ativo, fat: m.fat, taxas: m.taxas, recLiq, custo, lucroBruto, outras, semDetalhe, totalOutras, fixoEst, perdas: m.perdas, resultado, custoFichas: m.custo, custoCompras: insumos, fallback};
+  return {ativo, fat: m.fat, taxas: m.taxas, recLiq, custo, lucroBruto, outras, semDetalhe, totalOutras, fixoEst, perdas: m.perdas, resultado, pessoal: r2(soma((BD.pessoal || []).filter(g => (g.data || '').startsWith(mes)), g => g.valor)), custoFichas: m.custo, custoCompras: insumos, fallback};
 }
 function dreSomar(lista){
-  const t = {fat: 0, taxas: 0, recLiq: 0, custo: 0, lucroBruto: 0, outras: {}, semDetalhe: 0, totalOutras: 0, fixoEst: 0, perdas: 0, resultado: 0, custoFichas: 0, custoCompras: 0, fallback: false};
+  const t = {fat: 0, taxas: 0, recLiq: 0, custo: 0, lucroBruto: 0, outras: {}, semDetalhe: 0, totalOutras: 0, fixoEst: 0, perdas: 0, resultado: 0, pessoal: 0, custoFichas: 0, custoCompras: 0, fallback: false};
   lista.forEach(x => {
-    ['fat', 'taxas', 'recLiq', 'custo', 'lucroBruto', 'semDetalhe', 'totalOutras', 'fixoEst', 'perdas', 'resultado', 'custoFichas', 'custoCompras'].forEach(k => t[k] = r2(t[k] + x[k]));
+    ['fat', 'taxas', 'recLiq', 'custo', 'lucroBruto', 'semDetalhe', 'totalOutras', 'fixoEst', 'perdas', 'resultado', 'pessoal', 'custoFichas', 'custoCompras'].forEach(k => t[k] = r2(t[k] + x[k]));
     Object.keys(x.outras).forEach(c => t.outras[c] = r2((t.outras[c] || 0) + x.outras[c]));
     if(x.fallback) t.fallback = true;
   });
@@ -6143,6 +6202,7 @@ function dreLinhas(D, modo){
   L.push(['(−) Custos fixos (estimativa do cadastro de Custos)', 'n', x => -x.fixoEst]);
   L.push(['(−) Perdas registradas', 'n', x => -x.perdas]);
   L.push(['= Resultado do período', 't', x => x.resultado]);
+  if(D.tot.pessoal > 0){ L.push(['(−) Gastos pessoais (aba Pessoal)', 'n', x => -x.pessoal]); L.push(['= Sobrou depois dos gastos pessoais', 't', x => r2(x.resultado - x.pessoal)]); }
   L.push(['Margem líquida', 'i', x => x.fat > 0 ? fmt(x.resultado / x.fat * 100, 1) + '%' : '—']);
   L.push(['Margem bruta', 'i', x => x.fat > 0 ? fmt(x.lucroBruto / x.fat * 100, 1) + '%' : '—']);
   L.push(['Para comparar: custo pelas compras', 'i', x => x.custoCompras > 0 ? brl(x.custoCompras) : '—']);
@@ -6190,7 +6250,7 @@ function renderDRE(){
   $('dreCorpo').innerHTML = dreLinhas(D, modo).map(([rot, tipo, f]) => {
     let cls = '';
     if(rot === '= Receita líquida' || rot.indexOf('Receita bruta') === 0) cls = 'dre-rec';
-    else if(rot === '= Lucro bruto') cls = 'dre-luc';
+    else if(rot === '= Lucro bruto' || rot === '= Sobrou depois dos gastos pessoais') cls = 'dre-luc';
     else if(rot === '= Resultado do período') cls = 'dre-res';
     else if(tipo === 'n') cls = 'dre-desp';
     else if(tipo === 'i') cls = 'dre-info';
@@ -10348,7 +10408,128 @@ function renderConcFaltando(mes, temExtrato){
     ? '<p class="suave pequeno-txt">Itens do sistema em ' + fmtMes(mes) + ' sem correspondência no extrato. Pode ser dinheiro vivo, depósito ainda não caído ou extrato incompleto.</p>' + linhas.map(x => '<div class="linha-kv"><span>' + fmtData(x.data) + ' — ' + esc(x.txt) + '</span></div>').join('')
     : '<div class="aviso ok-a">✅ Tudo o que foi lançado em ' + fmtMes(mes) + ' tem correspondência no extrato.</div>';
 }
-const PAGINAS = ['inicio', 'locais', 'clientes', 'dashboard', 'vendas', 'fila', 'atendimento', 'caixa', 'fichas', 'precificacao', 'insumos', 'massa', 'estoque', 'etiquetas', 'nutricional', 'compras', 'conciliacao', 'custos', 'dados'];
+/* ---------- PESSOAL: gastos pessoais, semana a semana ---------- */
+const PES_CATS = [['Mercado e comida em casa', '#16a34a'], ['Lanche e restaurante', '#f59e0b'], ['Transporte e combustível', '#0ea5e9'], ['Casa e contas', '#6366f1'], ['Saúde', '#ef4444'], ['Lazer', '#a855f7'], ['Roupas e cuidados', '#ec4899'], ['Educação', '#14b8a6'], ['Família e presentes', '#f97316'], ['Dívidas e cartão', '#6b7280'], ['Outros', '#94a3b8']];
+const PES_FORMAS = ['Dinheiro', 'Pix', 'Débito', 'Crédito'];
+let PES_SEM = null; const PES_SEL = new Set();
+const pesCor = c => { const x = PES_CATS.find(p => p[0] === c); return x ? x[1] : '#94a3b8'; };
+function pesIso(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function pesSomaDias(iso, n){ const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return pesIso(d); }
+function pesSegunda(iso){ const d = new Date(iso + 'T00:00:00'); return pesSomaDias(iso, -((d.getDay() + 6) % 7)); }
+function pesSemana(ini){ const fim = pesSomaDias(ini, 6); return (BD.pessoal || []).filter(g => (g.data || '') >= ini && (g.data || '') <= fim); }
+const pesTotal = l => r2(soma(l, g => g.valor));
+const pesCurto = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+function pesPorCat(lista){ const o = {}; lista.forEach(g => { const c = g.categoria || 'Outros'; o[c] = r2((o[c] || 0) + g.valor); }); return o; }
+function pesAnotar(){
+  const data = $('pData').value || dataHoje(); const valor = parseNum($('pValor').value);
+  if(!(valor > 0)){ toast('Coloque o valor do gasto.', 'alerta'); $('pValor').focus(); return; }
+  const cat = $('pCat').value || 'Outros';
+  BD.pessoal.unshift({id: uid(), data, valor: r2(valor), categoria: cat, forma: $('pForma').value, desc: $('pDesc').value.trim(), origem: 'manual'});
+  salvar('pessoal'); $('pValor').value = ''; $('pDesc').value = '';
+  PES_SEM = pesSegunda(data); renderPessoal(); toast('Gasto anotado: ' + brl(valor) + ' em ' + cat + '.', 'ok');
+  $('pValor').focus();
+}
+async function pesExcluir(id){
+  const g = BD.pessoal.find(x => x.id === id); if(!g) return;
+  if(!await confirmar('Apagar este gasto?\n' + fmtData(g.data) + ' — ' + (g.desc || g.categoria) + ' — ' + brl(g.valor), {ok: 'Apagar', perigo: true})) return;
+  BD.pessoal = BD.pessoal.filter(x => x.id !== id); salvar('pessoal'); renderPessoal();
+}
+function pesMoverSemana(n){ PES_SEM = n === 0 ? pesSegunda(dataHoje()) : pesSomaDias(PES_SEM || pesSegunda(dataHoje()), 7 * n); renderPessoal(); }
+function pesSelSemana(ini){ PES_SEM = ini; renderPessoal(); }
+function pesSalvarMeta(){ BD.config.pessoalMeta = r2(parseNum($('pMeta').value)); salvar('config'); renderPessoal(); }
+function pesExportar(){ baixarCSV('gastos-pessoais.csv', ['Data', 'O que foi', 'Tipo', 'Pago em', 'Valor'], BD.pessoal.slice().sort((a, b) => (a.data || '').localeCompare(b.data || '')).map(g => [fmtData(g.data), g.desc || '', g.categoria || '', g.forma || '', numCSV(g.valor)])); }
+function renderPessoal(){
+  if(!$('pesCards')) return;
+  if(!Array.isArray(BD.pessoal)) BD.pessoal = [];
+  if(!PES_SEM) PES_SEM = pesSegunda(dataHoje());
+  if(!$('pData').value) $('pData').value = dataHoje();
+  const optCat = PES_CATS.map(c => '<option>' + esc(c[0]) + '</option>').join('');
+  if(!$('pCat').options.length) $('pCat').innerHTML = optCat;
+  if(!$('pImpCat').options.length) $('pImpCat').innerHTML = optCat;
+  if(!$('pForma').options.length) $('pForma').innerHTML = PES_FORMAS.map(f => '<option>' + f + '</option>').join('');
+  const ini = PES_SEM, fim = pesSomaDias(ini, 6), ant = pesSomaDias(ini, -7);
+  const sem = pesSemana(ini), semA = pesSemana(ant), tot = pesTotal(sem), totA = pesTotal(semA);
+  $('pesTitulo').textContent = 'Semana de ' + pesCurto(ini) + ' a ' + pesCurto(fim) + (ini === pesSegunda(dataHoje()) ? ' (esta semana)' : '');
+  const dif = r2(tot - totA);
+  const subDif = totA > 0 || tot > 0 ? (dif > 0 ? '▲ ' + brl(dif) + ' a mais que na semana anterior' : dif < 0 ? '▼ ' + brl(-dif) + ' a menos que na semana anterior' : 'igual à semana anterior') : 'nada anotado';
+  const mes = fim.slice(0, 7); const totMes = pesTotal(BD.pessoal.filter(g => (g.data || '').startsWith(mes)));
+  let med4 = 0; for(let k = 0; k < 4; k++) med4 += pesTotal(pesSemana(pesSomaDias(ini, -7 * k))); med4 = r2(med4 / 4);
+  const dinh = pesTotal(sem.filter(g => g.forma === 'Dinheiro'));
+  $('pesCards').innerHTML = cardHTML('💸 Gasto na semana', brl(tot), subDif, dif > 0 ? 'laranja' : '') + cardHTML('📅 Gasto no mês ' + fmtMes(mes), brl(totMes), '') + cardHTML('📈 Média por semana', brl(med4), 'das últimas 4 semanas') + cardHTML('💵 Em dinheiro vivo (semana)', brl(dinh), 'o que mais escapa se não anotar');
+  // gráfico: 8 semanas
+  const W = 340, H = 180, tp = 14, bs = 26, al = H - tp - bs, N = 8;
+  const sems = []; for(let k = N - 1; k >= 0; k--){ const i0 = pesSomaDias(ini, -7 * k); sems.push({ini: i0, v: pesTotal(pesSemana(i0))}); }
+  const mx = Math.max(1, ...sems.map(x => x.v)), bw = (W - 8) / N;
+  const barras = sems.map((x, i) => { const h = x.v / mx * al, xx = 4 + i * bw, sel = x.ini === ini;
+    return '<g onclick="pesSelSemana(\'' + x.ini + '\')" style="cursor:pointer"><title>' + pesCurto(x.ini) + ': ' + brl(x.v) + '</title><rect x="' + (xx + 3).toFixed(1) + '" y="' + (H - bs - h).toFixed(1) + '" width="' + (bw - 6).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + (sel ? '#4f46e5' : '#c7d2fe') + '" rx="3"/>' +
+      '<text x="' + (xx + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" font-size="9" text-anchor="middle" fill="#555">' + pesCurto(x.ini) + '</text>' +
+      (x.v > 0 ? '<text x="' + (xx + bw / 2).toFixed(1) + '" y="' + (H - bs - h - 3).toFixed(1) + '" font-size="9" font-weight="700" text-anchor="middle">' + abrevNum(x.v) + '</text>' : '') + '</g>'; }).join('');
+  const g1 = '<div class="bloco"><h4>📊 Gasto por semana <small class="suave">(toque para escolher)</small></h4><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%"><line x1="0" y1="' + (H - bs) + '" x2="' + W + '" y2="' + (H - bs) + '" stroke="#ccc"/>' + barras + '</svg></div>';
+  const pc = pesPorCat(sem), pa = pesPorCat(semA); const cats = Object.keys(pc).sort((a, b) => pc[b] - pc[a]);
+  const linhasCat = cats.map(c => { const p = tot > 0 ? pc[c] / tot * 100 : 0, d = r2(pc[c] - (pa[c] || 0));
+    return '<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + pesCor(c) + ';margin-right:5px"></i>' + esc(c) + '</span><b>' + brl(pc[c]) + ' <small class="suave">(' + fmt(p, 0) + '%)' + (d !== 0 ? ' ' + (d > 0 ? '▲' : '▼') : '') + '</small></b></div><div style="background:#eee;border-radius:5px;height:9px"><div style="width:' + p.toFixed(1) + '%;background:' + pesCor(c) + ';height:9px;border-radius:5px"></div></div></div>'; }).join('');
+  const g2 = '<div class="bloco"><h4>🍰 Para onde foi nesta semana</h4>' + (linhasCat || '<div class="suave">Nada anotado nesta semana.</div>') + '</div>';
+  $('pesGraf').innerHTML = g1 + g2;
+  // economia: últimas 4 semanas
+  const i4 = pesSomaDias(ini, -21), l4 = BD.pessoal.filter(g => (g.data || '') >= i4 && (g.data || '') <= fim), t4 = pesPorCat(l4);
+  const c4 = Object.keys(t4).sort((a, b) => t4[b] - t4[a]);
+  if(!c4.length) $('pesEconomia').innerHTML = '<div class="suave">Anote alguns gastos e aqui vai aparecer onde pesa mais.</div>';
+  else {
+    const mensal = v => v / 4 * 4.33; let somaCorte = 0;
+    const lin = c4.slice(0, 6).map(c => { const mm = mensal(t4[c]), e20 = mm * 0.2; somaCorte += e20;
+      return '<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + pesCor(c) + ';margin-right:5px"></i>' + esc(c) + '</td><td class="n">' + brl(r2(t4[c] / 4)) + '</td><td class="n">' + brl(r2(mm)) + '</td><td class="n ok"><b>' + brl(r2(e20)) + '</b></td></tr>'; }).join('');
+    $('pesEconomia').innerHTML = '<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Tipo de gasto</th><th class="n">Por semana</th><th class="n">Por mês (estimado)</th><th class="n">Se cortar 20%, sobra por mês</th></tr></thead><tbody>' + lin + '</tbody></table></div><div class="dica" style="margin-top:8px">Cortando só 20% dos 6 maiores gastos, você guardaria por volta de <b>' + brl(r2(somaCorte)) + ' por mês</b>. Comece pelos de cima: é onde um corte pequeno rende mais.</div>';
+  }
+  // meta
+  const meta = parseNum(BD.config.pessoalMeta); if(document.activeElement !== $('pMeta')) $('pMeta').value = meta > 0 ? String(meta).replace('.', ',') : '';
+  const mesAt = mesAtual(); let res = 0; try{ res = dreMes(mesAt, 'compras').resultado; }catch(e){}
+  const gMes = pesTotal(BD.pessoal.filter(g => (g.data || '').startsWith(mesAt))), pode = r2(res - gMes);
+  $('pesMeta').innerHTML = '<div class="linha-kv"><span>Resultado do negócio em ' + fmtMes(mesAt) + ' <small class="suave">(do DRE, até agora)</small></span><b>' + brl(res) + '</b></div><div class="linha-kv"><span>− Gastos pessoais no mês</span><b class="erro">' + brl(-gMes) + '</b></div><div class="linha-kv"><span><b>= Pode ir para investimento</b></span><b class="' + (pode < 0 ? 'erro' : 'ok') + '">' + brl(pode) + '</b></div>' +
+    (meta > 0 ? '<div class="linha-kv"><span>Sua meta do mês</span><b>' + brl(meta) + '</b></div><div class="' + (pode >= meta ? 'ok' : 'erro') + '" style="margin-top:6px"><b>' + (pode >= meta ? '✅ Meta batida: sobram ' + brl(r2(pode - meta)) + ' além dela.' : '⚠️ Faltam ' + brl(r2(meta - pode)) + ' para a meta. Veja onde cortar acima.') + '</b></div>' : '<div class="suave" style="margin-top:6px">Coloque uma meta acima para acompanhar.</div>') +
+    '<div class="suave" style="margin-top:6px">Atenção: o resultado do negócio usa custos fixos estimados e só vale se todas as vendas e compras do mês estiverem lançadas.</div>';
+  // lista da semana
+  $('pesLista').innerHTML = sem.slice().sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(g => '<tr><td>' + fmtData(g.data) + '</td><td>' + esc(g.desc || '—') + (g.origem === 'compra' ? ' <small class="suave">(veio das compras)</small>' : '') + '</td><td>' + esc(g.categoria || '') + '</td><td>' + esc(g.forma || '') + '</td><td class="n"><b>' + brl(g.valor) + '</b></td><td><button class="btn cinza" type="button" onclick="pesExcluir(\'' + g.id + '\')" aria-label="Apagar">✕</button></td></tr>').join('') || '<tr><td colspan="6" class="suave">Nada anotado nesta semana.</td></tr>';
+  if($('pesImp') && $('pesImp').open) renderPesImport();
+}
+function pesItensCompras(){
+  const busca = (($('pImpBusca') && $('pImpBusca').value) || '').toLowerCase().trim(), todos = $('pImpTodos') && $('pImpTodos').checked, out = [];
+  BD.compras.forEach(c => (c.itensLista || []).forEach((it, idx) => {
+    if(!todos && it.insumo) return;
+    const txt = ((it.nome || '') + ' ' + (c.mercado || '')).toLowerCase(); if(busca && !txt.includes(busca)) return;
+    out.push({k: c.id + '|' + idx, c, it, idx});
+  }));
+  return out.sort((a, b) => (b.c.data || '').localeCompare(a.c.data || ''));
+}
+function renderPesImport(){
+  const el = $('pesImpLista'); if(!el) return; const l = pesItensCompras(), mostra = l.slice(0, 150);
+  el.innerHTML = mostra.map(x => '<tr><td><input type="checkbox" ' + (PES_SEL.has(x.k) ? 'checked ' : '') + 'onchange="pesMarcar(\'' + x.k + '\',this.checked)"></td><td>' + fmtData(x.c.data) + '</td><td>' + esc(x.it.nome || '') + '</td><td>' + esc(x.c.mercado || '') + '</td><td class="n">' + brl(x.it.valor) + '</td></tr>').join('') || '<tr><td colspan="5" class="suave">Nenhum item encontrado.</td></tr>';
+  $('pesImpInfo').textContent = l.length + ' itens encontrados' + (l.length > 150 ? ' (mostrando 150: use a busca)' : '') + ' • ' + PES_SEL.size + ' marcado(s).';
+}
+function pesMarcar(k, on){ if(on) PES_SEL.add(k); else PES_SEL.delete(k); const l = pesItensCompras(); $('pesImpInfo').textContent = l.length + ' itens encontrados • ' + PES_SEL.size + ' marcado(s).'; }
+async function pesMoverCompras(){
+  const porCompra = {};
+  PES_SEL.forEach(k => { const [cid, idx] = k.split('|'); (porCompra[cid] = porCompra[cid] || []).push(parseInt(idx, 10)); });
+  const cids = Object.keys(porCompra); if(!cids.length){ toast('Marque pelo menos um item.', 'alerta'); return; }
+  let n = 0, tot = 0; cids.forEach(cid => { const c = BD.compras.find(x => x.id === cid); if(!c) return; porCompra[cid].forEach(i => { const it = (c.itensLista || [])[i]; if(it){ n++; tot += Number(it.valor) || 0; } }); });
+  if(!n){ PES_SEL.clear(); renderPesImport(); return; }
+  const cat = $('pImpCat').value || 'Outros';
+  if(!await confirmar('Mover ' + n + ' item(ns), total ' + brl(r2(tot)) + ', das compras para os gastos pessoais (' + cat + ')?\nO valor das notas e das despesas ligadas vai diminuir.', {ok: 'Mover'})) return;
+  const formas = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito'};
+  cids.forEach(cid => {
+    const c = BD.compras.find(x => x.id === cid); if(!c) return;
+    const d = c.despesaId && BD.despesas.find(x => x.id === c.despesaId); let sub = 0;
+    porCompra[cid].sort((a, b) => b - a).forEach(i => {
+      const it = (c.itensLista || [])[i]; if(!it) return;
+      BD.pessoal.unshift({id: uid(), data: c.data, valor: r2(it.valor), categoria: cat, forma: formas[(c.formaPagamento || '').toLowerCase()] || '', desc: (it.nome || 'Item') + (c.mercado ? ' — ' + c.mercado : ''), origem: 'compra', compraId: c.id});
+      sub += Number(it.valor) || 0; c.itensLista.splice(i, 1);
+    });
+    c.valor = r2((c.valor || 0) - sub); if(d) d.valor = r2((d.valor || 0) - sub);
+    if(!c.itensLista.length || c.valor <= 0.005){ BD.compras = BD.compras.filter(x => x.id !== c.id); if(d) BD.despesas = BD.despesas.filter(x => x.id !== d.id); }
+  });
+  PES_SEL.clear(); salvar('compras', 'despesas', 'pessoal'); renderPessoal(); renderPesImport();
+  toast(n + ' item(ns) movido(s) para Pessoal (' + brl(r2(tot)) + ').', 'ok', {ms: 6000});
+}
+const PAGINAS = ['inicio', 'locais', 'clientes', 'dashboard', 'vendas', 'fila', 'atendimento', 'caixa', 'fichas', 'precificacao', 'insumos', 'massa', 'estoque', 'etiquetas', 'nutricional', 'compras', 'conciliacao', 'custos', 'pessoal', 'dados'];
 let _pagina = 'inicio';
 const paginaAtual = () => _pagina;
 
@@ -10387,6 +10568,7 @@ function renderPagina(id){
       case 'nutricional': renderNutricional(); break;
       case 'compras': renderCompras(); break;
       case 'custos': renderCustos(); break;
+      case 'pessoal': renderPessoal(); break;
       case 'conciliacao': renderConciliacao(); break;
       case 'dados': renderDados(); break;
     }
