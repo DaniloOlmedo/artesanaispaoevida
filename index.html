@@ -663,6 +663,14 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
 
 
   <div class="painel">
+    <div class="cab-painel"><h2>📑 DRE — Demonstração do Resultado</h2>
+      <div><select id="anoDre" style="width:auto" onchange="renderDRE()" aria-label="Ano do DRE"></select></div></div>
+    <div class="tabela-wrap"><table class="tabela" id="tabelaDre"><thead id="dreCab"></thead><tbody id="dreCorpo"></tbody></table></div>
+    <div class="aviso" id="avisoDre"></div>
+    <div class="grupo-botoes"><button class="btn cinza" type="button" onclick="exportarDreCSV()">⬇️ DRE do ano (CSV)</button></div>
+  </div>
+
+  <div class="painel">
     <div class="cab-painel"><h2>🗓️ Resumo do ano</h2>
       <div><select id="anoResumo" style="width:auto" onchange="renderResumoAno()" aria-label="Ano do resumo"></select></div></div>
     <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Mês</th><th class="n">Vendido</th><th class="n">Compras de insumos</th><th class="n">Taxas e impostos</th><th class="n">Despesas</th><th class="n">Lucro líquido</th></tr></thead><tbody id="tabelaResumoAno"></tbody></table></div>
@@ -5682,26 +5690,94 @@ function receberPedido(pid, formaPadrao, aoConcluir){
     }}
   ], aoAbrir: () => rpMontar()});
 }
+/* ---------- editar pedido já registrado: quantidade, valor, TROCAR produto e ACRESCENTAR item ---------- */
+let EP_EXTRAS = [];
+function epOpcoesProduto(selecionado, nomeAtual){
+  const cat = catalogoVenda(); const tem = cat.some(it => it.tipo + ':' + it.id === selecionado);
+  return (!tem && selecionado ? '<option value="' + esc(selecionado) + '" selected>' + esc(nomeAtual || 'Produto atual') + ' (atual)</option>' : '') +
+    cat.map(it => '<option value="' + esc(it.tipo + ':' + it.id) + '"' + (it.tipo + ':' + it.id === selecionado ? ' selected' : '') + '>' + esc(it.nome) + (it.preco ? ' — ' + brl(it.preco) : '') + '</option>').join('');
+}
+function epPrecoCatalogo(valor){
+  const [tipo, ...r] = String(valor || '').split(':'); const id = r.join(':');
+  const p = acharProduto(tipo, id); return p ? (tipo === 'ficha' ? (p.precoPraticado || 0) : (p.preco || 0)) : 0;
+}
+function epTrocouProduto(i){
+  const el = document.getElementById('ep_p' + i); const v = document.getElementById('ep_v' + i); if(!el || !v) return;
+  const pr = epPrecoCatalogo(el.value); if(pr > 0) v.value = pr;
+}
+function epTrocouMeio(i){
+  const f1 = BD.fichas.find(f => f.id === document.getElementById('ep_m1_' + i).value), f2 = BD.fichas.find(f => f.id === document.getElementById('ep_m2_' + i).value);
+  const v = document.getElementById('ep_v' + i); if(f1 && f2 && v) v.value = Math.max(f1.precoPraticado, f2.precoPraticado);
+}
+function epRenderExtras(){
+  const box = document.getElementById('ep_extras'); if(!box) return;
+  box.innerHTML = EP_EXTRAS.length ? '<table class="tabela"><tbody>' + EP_EXTRAS.map((x, i) => '<tr><td>➕ ' + x.quantidade + 'x ' + esc(x.produto) + '</td><td class="n">' + brl(r2(x.valorUnit * x.quantidade)) + '</td><td><button type="button" class="btn cinza pequeno" onclick="EP_EXTRAS.splice(' + i + ',1);epRenderExtras()" aria-label="Tirar item">✕</button></td></tr>').join('') + '</tbody></table>' : '';
+}
+function epAdicionarExtra(){
+  const sel = document.getElementById('ep_novoProd'); const q = Math.max(1, Math.round(parseNum(document.getElementById('ep_novoQtd').value, 1)));
+  const [tipo, ...r] = String(sel.value || '').split(':'); const id = r.join(':'); const p = acharProduto(tipo, id);
+  if(!p){ toast('Escolha o produto a acrescentar.', 'alerta'); return; }
+  EP_EXTRAS.push({tipo, produtoId: id, produto: p.nome, quantidade: q, valorUnit: epPrecoCatalogo(sel.value)});
+  document.getElementById('ep_novoQtd').value = 1; epRenderExtras();
+}
 function editarPedido(pid){
   const linhas = linhasDoPedido(pid); if(!linhas.length) return;
+  EP_EXTRAS = [];
   const l0 = linhas[0]; const misto = l0.formaPagamento === 'misto';
   const opcForma = (misto ? '<option value="manter">🔀 Manter divisão atual</option>' : '') + FORMAS.map(f => '<option value="' + f + '"' + (!misto && l0.formaPagamento === f ? ' selected' : '') + '>' + rotForma[f] + '</option>').join('');
+  const celProduto = (l, i) => l.tipoProduto === 'meio'
+    ? '<div style="font-size:.85em" class="suave">Meio a meio</div><select id="ep_m1_' + i + '" onchange="epTrocouMeio(' + i + ')" aria-label="Metade 1">' + opcoesFichasComPrecoHTML(l.metade1) + '</select><select id="ep_m2_' + i + '" onchange="epTrocouMeio(' + i + ')" aria-label="Metade 2">' + opcoesFichasComPrecoHTML(l.metade2) + '</select>'
+    : (l.produtoId ? '<select id="ep_p' + i + '" onchange="epTrocouProduto(' + i + ')" aria-label="Produto">' + epOpcoesProduto((l.tipoProduto || 'ficha') + ':' + l.produtoId, l.produto) + '</select>' : esc(l.produto));
   const html = '<div class="bloco-calc"><div><label for="ep_cliente">Cliente</label><input id="ep_cliente" value="' + esc(l0.cliente) + '"></div><div><label for="ep_tel">Telefone</label><input id="ep_tel" value="' + esc(l0.telefone || '') + '"></div></div>' +
     '<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Produto</th><th class="n">Qtd</th><th class="n">Unit. R$</th><th>Obs.</th></tr></thead><tbody>' +
-    linhas.map((l, i) => '<tr><td>' + esc(l.produto) + '</td><td><input id="ep_q' + i + '" type="number" min="0" step="1" value="' + l.quantidade + '" style="width:70px"></td><td><input id="ep_v' + i + '" type="text" inputmode="decimal" value="' + l.valorUnit + '" style="width:90px"></td><td><input id="ep_o' + i + '" value="' + esc(l.observacao || '') + '"></td></tr>').join('') +
-    '</tbody></table></div><div class="dica">Quantidade 0 remove o item (e devolve o estoque).</div>' +
+    linhas.map((l, i) => '<tr><td>' + celProduto(l, i) + '</td><td><input id="ep_q' + i + '" type="number" min="0" step="1" value="' + l.quantidade + '" style="width:70px"></td><td><input id="ep_v' + i + '" type="text" inputmode="decimal" value="' + l.valorUnit + '" style="width:90px"></td><td><input id="ep_o' + i + '" value="' + esc(l.observacao || '') + '"></td></tr>').join('') +
+    '</tbody></table></div><div class="dica">Trocar o produto devolve o estoque do antigo e baixa o do novo; o valor unitário passa para o preço do novo produto (você pode ajustar). Quantidade 0 remove o item (e devolve o estoque).</div>' +
+    '<div id="ep_extras"></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0"><select id="ep_novoProd" aria-label="Acrescentar produto"><option value="">➕ Acrescentar item ao pedido…</option>' + epOpcoesProduto('', '') + '</select><input id="ep_novoQtd" type="number" min="1" step="1" value="1" style="width:70px" aria-label="Quantidade"><button type="button" class="btn cinza pequeno" onclick="epAdicionarExtra()">Acrescentar</button></div>' +
     '<label class="linha"><input type="checkbox" id="ep_pago"' + (l0.pago !== false ? ' checked' : '') + '> Pagamento recebido</label><label for="ep_forma">Forma de pagamento</label><select id="ep_forma">' + opcForma + '</select>';
   abrirModal({titulo: 'Editar pedido' + (l0.senha ? ' nº ' + l0.senha : ''), html, largo: true, botoes: [
     {rotulo: 'Cancelar', classe: 'cinza'},
     {rotulo: 'Salvar alterações', fn: async ctl => {
       const g = id => ctl.el.querySelector('#' + id);
-      const novos = linhas.map((l, i) => ({l, q: Math.round(parseNum(g('ep_q' + i).value, NaN)), v: parseNum(g('ep_v' + i).value, NaN), o: g('ep_o' + i).value.trim()}));
+      const novos = linhas.map((l, i) => ({l, i, q: Math.round(parseNum(g('ep_q' + i).value, NaN)), v: parseNum(g('ep_v' + i).value, NaN), o: g('ep_o' + i).value.trim()}));
       if(novos.some(n => !isFinite(n.q) || n.q < 0 || !isFinite(n.v) || n.v <= 0)){ toast('Quantidade e valor unitário precisam ser válidos.', 'alerta'); return false; }
-      if(novos.every(n => n.q === 0)){ ctl.fechar(); excluirPedido(pid); return false; }
+      // produto escolhido em cada linha (null = não mudou)
+      for(const n of novos){
+        const l = n.l; n.troca = null;
+        if(l.tipoProduto === 'meio'){
+          const e1 = g('ep_m1_' + n.i), e2 = g('ep_m2_' + n.i); if(!e1 || !e2) continue;
+          const id1 = e1.value || l.metade1, id2 = e2.value || l.metade2;
+          if(id1 === id2){ toast('No meio a meio, escolha dois sabores diferentes.', 'alerta'); return false; }
+          if(id1 !== l.metade1 || id2 !== l.metade2){
+            const f1 = BD.fichas.find(f => f.id === id1), f2 = BD.fichas.find(f => f.id === id2);
+            if(!f1 || !f2){ toast('Escolha os dois sabores.', 'alerta'); return false; }
+            n.troca = {tipo: 'meio', produtoId: null, metade1: id1, metade2: id2, produto: '½ ' + f1.nome + ' + ½ ' + f2.nome};
+          }
+        }else{
+          const e = g('ep_p' + n.i); if(!e || !e.value) continue;
+          if(e.value !== (l.tipoProduto || 'ficha') + ':' + l.produtoId){
+            const [tipo, ...r] = e.value.split(':'); const id = r.join(':'); const p = acharProduto(tipo, id);
+            if(!p){ toast('Produto não encontrado.', 'alerta'); return false; }
+            n.troca = {tipo, produtoId: id, produto: p.nome};
+          }
+        }
+      }
+      const extras = EP_EXTRAS.slice();
+      if(novos.every(n => n.q === 0) && !extras.length){ ctl.fechar(); excluirPedido(pid); return false; }
+      if(novos.every(n => n.q === 0) && extras.length){ toast('Deixe pelo menos um item original no pedido (ou exclua o pedido todo).', 'alerta'); return false; }
       const totalAntigo = r2(soma(linhas, l => l.valorTotal)); const pagosAntes = l0.pago !== false; const pagAntigos = l0.pagamentos ? clona(l0.pagamentos) : null;
       const cliente = g('ep_cliente').value.trim() || 'Cliente sem nome'; const tel = g('ep_tel').value.trim();
-      novos.forEach(({l, q, v, o}) => {
+      novos.forEach(({l, q, v, o, troca}) => {
         const oldQ = l.quantidade;
+        if(troca){
+          // devolve o consumo do produto antigo e baixa o do novo (mesma quantidade; a diferença de quantidade é ajustada abaixo)
+          devolverConsumo(l.consumo);
+          l.produto = troca.produto; l.tipoProduto = troca.tipo; l.produtoId = troca.produtoId;
+          if(troca.tipo === 'meio'){ l.metade1 = troca.metade1; l.metade2 = troca.metade2; } else { delete l.metade1; delete l.metade2; }
+          const it = {tipo: troca.tipo, produtoId: troca.produtoId, metade1: troca.metade1, metade2: troca.metade2, tipoConsumo: l.tipoConsumo, quantidade: oldQ};
+          l.custoUnit = custoUnitItem(it);
+          l.consumo = baixarConsumo(consumoDoItem(it));
+        }
         if(q !== oldQ && Array.isArray(l.consumo) && oldQ > 0){
           const novoCons = l.consumo.map(c => ({nome: c.nome, qtd: arred6(c.qtd / oldQ * q)}));
           l.consumo.forEach((c, k) => { const delta = arred6(novoCons[k].qtd - c.qtd); if(delta > 0) baixarConsumo([{nome: c.nome, qtd: delta}]); else if(delta < 0) devolverConsumo([{nome: c.nome, qtd: -delta}]); });
@@ -5714,6 +5790,11 @@ function editarPedido(pid){
       // remove itens com qtd 0
       const idsRemover = new Set(novos.filter(n => n.q === 0).map(n => n.l.id));
       BD.vendas = BD.vendas.filter(v => !idsRemover.has(v.id));
+      // acrescenta itens novos ao mesmo pedido (mesma senha, mesmo cliente)
+      if(extras.length){
+        const base = linhasDoPedido(pid)[0] || l0;
+        registrarPedido({itens: extras.map(x => ({tipo: x.tipo, produtoId: x.produtoId, produto: x.produto, quantidade: x.quantidade, valorUnit: x.valorUnit, tipoConsumo: l0.tipoConsumo || 'local', obs: ''})), cliente, telefone: tel, desconto: 0, origem: base.origem || 'balcao', status: base.status || 'entregue', pedidoExistente: pid});
+      }
       const restantes = linhasDoPedido(pid); const totalNovo = r2(soma(restantes, l => l.valorTotal));
       const pagoAgora = g('ep_pago').checked; const forma = g('ep_forma').value;
       if(pagoAgora){
@@ -5984,6 +6065,78 @@ function corrigirVendasArquivadas(){
   const r = BD.config.resumoArquivadoMes || {};
   Object.keys(VENDAS_ARQUIVADAS_MES).forEach(ym => { if(r[ym] && !r[ym].fat) Object.assign(r[ym], VENDAS_ARQUIVADAS_MES[ym]); });
   BD.config.vendasArqMigradas = true; salvar('config');
+}
+/* ---------- DRE: Demonstração do Resultado do ano (custo = compras de insumos do mês; custos fixos do cadastro como estimativa) ---------- */
+function dreMes(mes){
+  const m = resultadoMes(mes);
+  const desp = BD.despesas.filter(d => (d.data || '').startsWith(mes));
+  const porCat = {}; desp.forEach(d => { const c = d.categoria || 'Sem categoria'; porCat[c] = r2((porCat[c] || 0) + d.valor); });
+  const insumos = porCat['Insumos avulsos'] || 0;
+  const outras = {...porCat}; delete outras['Insumos avulsos'];
+  const somaReal = r2(soma(desp, d => d.valor));
+  const semDetalhe = Math.max(0, r2(m.despesas - somaReal));
+  const ativo = mes <= mesAtual() && (m.fat > 0 || m.compras > 0 || somaReal > 0 || m.perdas > 0);
+  let fixoEst = 0;
+  if(ativo){
+    const cats = {}; (BD.custos || []).forEach(c => { const k = c.cat || 'Sem categoria'; cats[k] = r2((cats[k] || 0) + (c.val || 0)); });
+    Object.keys(cats).forEach(k => { fixoEst = r2(fixoEst + Math.max(0, cats[k] - (porCat[k] || 0))); });
+  }
+  const recLiq = r2(m.fat - m.taxas);
+  const lucroBruto = r2(recLiq - insumos);
+  const totalOutras = r2(soma(Object.keys(outras), k => outras[k]));
+  const resultado = r2(lucroBruto - totalOutras - semDetalhe - fixoEst - m.perdas);
+  return {ativo, fat: m.fat, taxas: m.taxas, recLiq, insumos, lucroBruto, outras, semDetalhe, fixoEst, perdas: m.perdas, resultado, custoFichas: m.custo};
+}
+function dreDados(ano){
+  const meses = []; for(let i = 1; i <= 12; i++){ const mes = ano + '-' + String(i).padStart(2, '0'); const d = dreMes(mes); if(d.ativo) meses.push({mes, ...d}); }
+  const cats = new Set(); meses.forEach(x => Object.keys(x.outras).forEach(k => cats.add(k)));
+  const catsOrd = Array.from(cats).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const tot = {fat: 0, taxas: 0, recLiq: 0, insumos: 0, lucroBruto: 0, outras: {}, semDetalhe: 0, fixoEst: 0, perdas: 0, resultado: 0, custoFichas: 0};
+  meses.forEach(x => { ['fat', 'taxas', 'recLiq', 'insumos', 'lucroBruto', 'semDetalhe', 'fixoEst', 'perdas', 'resultado', 'custoFichas'].forEach(k => tot[k] = r2(tot[k] + x[k])); catsOrd.forEach(c => tot.outras[c] = r2((tot.outras[c] || 0) + (x.outras[c] || 0))); });
+  return {meses, catsOrd, tot};
+}
+function dreLinhas(D){
+  // cada linha: [rótulo, tipo ('t' título/subtotal, 'n' normal, 'i' informativa), função(x) → valor]
+  const L = [];
+  L.push(['Receita bruta (vendas)', 't', x => x.fat]);
+  L.push(['(−) Taxas de pagamento e impostos', 'n', x => -x.taxas]);
+  L.push(['= Receita líquida', 't', x => x.recLiq]);
+  L.push(['(−) Custo dos insumos (compras do mês)', 'n', x => -x.insumos]);
+  L.push(['= Lucro bruto', 't', x => x.lucroBruto]);
+  D.catsOrd.forEach(c => L.push(['(−) Despesas: ' + c, 'n', x => -(x.outras[c] || 0)]));
+  if(D.tot.semDetalhe > 0) L.push(['(−) Despesas arquivadas (sem detalhe)', 'n', x => -x.semDetalhe]);
+  L.push(['(−) Custos fixos (estimativa do cadastro de Custos)', 'n', x => -x.fixoEst]);
+  L.push(['(−) Perdas registradas', 'n', x => -x.perdas]);
+  L.push(['= Resultado do período', 't', x => x.resultado]);
+  L.push(['Margem líquida', 'i', x => x.fat > 0 ? fmt(x.resultado / x.fat * 100, 1) + '%' : '—']);
+  L.push(['Margem bruta', 'i', x => x.fat > 0 ? fmt(x.lucroBruto / x.fat * 100, 1) + '%' : '—']);
+  L.push(['Para comparar: custo pelas fichas técnicas', 'i', x => x.custoFichas > 0 ? brl(x.custoFichas) : '—']);
+  return L;
+}
+function renderDRE(){
+  const sel = $('anoDre'); if(!sel) return;
+  const anos = new Set([mesAtual().slice(0, 4)]);
+  [BD.vendas, BD.compras, BD.despesas].forEach(l => l.forEach(x => { if(x && x.data) anos.add(x.data.slice(0, 4)); }));
+  Object.keys(BD.config.resumoArquivadoMes || {}).forEach(m => anos.add(m.slice(0, 4)));
+  const lista = Array.from(anos).sort().reverse(); const atual = sel.value && lista.includes(sel.value) ? sel.value : lista[0];
+  sel.innerHTML = lista.map(a => '<option' + (a === atual ? ' selected' : '') + '>' + a + '</option>').join('');
+  const D = dreDados(atual);
+  const fm = v => typeof v === 'string' ? v : brl(v);
+  $('dreCab').innerHTML = '<tr><th style="min-width:270px;position:sticky;left:0;background:#fff">DRE ' + atual + '</th>' + D.meses.map(x => '<th class="n">' + fmtMes(x.mes) + '</th>').join('') + '<th class="n">TOTAL</th></tr>';
+  $('dreCorpo').innerHTML = dreLinhas(D).map(([rot, tipo, f]) => {
+    const estilo = tipo === 't' ? ' style="font-weight:700;background:#f3f3f1"' : (tipo === 'i' ? ' class="suave"' : '');
+    const fundo = tipo === 't' ? '#f3f3f1' : '#fff'; const stRot = ' style="min-width:270px;position:sticky;left:0;background:' + fundo + ';white-space:nowrap"';
+    const cel = (v, ult) => { const neg = typeof v === 'number' && v < 0 && tipo === 't'; return '<td class="n' + (neg ? ' erro' : '') + '" style="white-space:nowrap">' + fm(v) + '</td>'; };
+    const totX = tipo === 'i' && rot.startsWith('Para comparar') ? {...D.tot} : D.tot;
+    return '<tr' + estilo + '><td' + stRot + '>' + esc(rot) + '</td>' + D.meses.map(x => cel(f(x))).join('') + cel(f(totX)) + '</tr>';
+  }).join('') || '<tr><td>Sem dados neste ano.</td></tr>';
+  $('avisoDre').innerHTML = 'Custo dos insumos = o que foi comprado no mês (compras em Despesas, categoria "Insumos avulsos"), ou seja, o dinheiro que realmente saiu. Custos fixos (aluguel, energia, internet etc.) entram pela <b>estimativa</b> do cadastro de Custos; se houver despesa real da mesma categoria no mês, vale a real. O custo pelas fichas aparece só para comparação e não entra no resultado. Meses sem vendas lançadas (fev–mai/2026) usam o faturamento dos extratos.';
+}
+function exportarDreCSV(){
+  const sel = $('anoDre'); const ano = sel && sel.value ? sel.value : mesAtual().slice(0, 4); const D = dreDados(ano);
+  const cab = ['DRE ' + ano, ...D.meses.map(x => fmtMes(x.mes)), 'TOTAL'];
+  const val = v => typeof v === 'string' ? v : numCSV(v);
+  baixarCSV('dre-' + ano + '.csv', cab, dreLinhas(D).map(([rot, , f]) => [rot, ...D.meses.map(x => val(f(x))), val(f(D.tot))]));
 }
 function renderResumoAno(){
   const sel = $('anoResumo'); if(!sel) return;
@@ -9650,7 +9803,7 @@ function verDetalheLocal(i){
    SUB-ABAS (telas longas divididas em blocos, no estilo do Início)
    ===================================================================== */
 const SUBABAS = {
-  dashboard: [['📊','Visão geral',['Resumo de','Resumo do mês','Funil']], ['💳','Finanças',['Situação']], ['🚦','Saúde e metas',['Saúde','Metas']], ['🧪','Simulador',['Simulador']], ['📈','Movimento',['Movimento','Estoque acabando','Top 5']], ['🗓️','Ano',['Resumo do ano']], ['📅','Mês',['Resumo mensal']], ['📊','Limite MEI',['limite MEI']], ['🧾','DAS-MEI',['DAS-MEI']], ['💳','Cartão',['Conferência']]],
+  dashboard: [['📊','Visão geral',['Resumo de','Resumo do mês','Funil']], ['💳','Finanças',['Situação']], ['🚦','Saúde e metas',['Saúde','Metas']], ['🧪','Simulador',['Simulador']], ['📈','Movimento',['Movimento','Estoque acabando','Top 5']], ['🗓️','Ano',['Resumo do ano']], ['📅','Mês',['Resumo mensal']], ['📑','DRE',['DRE']], ['📊','Limite MEI',['limite MEI']], ['🧾','DAS-MEI',['DAS-MEI']], ['💳','Cartão',['Conferência']]],
   caixa: [['💵','Fechamento',['Fechamento de caixa']], ['🧾','Recibo',['Recibo']]],
   compras: [['💳','Contas a pagar',['Contas a pagar']], ['🚚','Fornecedores',['Fornecedores']], ['🧾','Compras e cupons',['Compras e cupons','Cupons cadastrados']]],
   custos: [['📉','Despesas reais',['Despesas reais']], ['💰','Custos fixos',['Custos fixos']], ['💳','Taxas',['Taxas de pagamento']], ['⚙️','Preferências',['Preferências']], ['🏷️','Identidade',['Identidade']], ['🖥️','Totem',['Totem']]],
@@ -10116,7 +10269,7 @@ function renderPagina(id){
   try{
     switch(id){
       case 'inicio': renderInicio(); break;
-      case 'dashboard': renderDashboard(); if(!$('mesResumo').value) $('mesResumo').value = mesAtual(); renderResumoMensal(); renderMei(); renderDasMei(); renderConferenciaCartao(); renderConferenciasCartaoLista(); break;
+      case 'dashboard': renderDashboard(); if(!$('mesResumo').value) $('mesResumo').value = mesAtual(); renderResumoMensal(); renderDRE(); renderMei(); renderDasMei(); renderConferenciaCartao(); renderConferenciasCartaoLista(); break;
       case 'vendas': renderVendasPagina(); break;
       case 'locais': renderLocais(); break;
       case 'clientes': renderClientes(); break;
