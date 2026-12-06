@@ -512,6 +512,21 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
 .selo-status{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.72rem;font-weight:700;margin-left:6px}
 .selo-status.pendente{background:#fef3c7;color:#92400e}.selo-status.conciliado{background:#dcfce7;color:#166534}.selo-status.ignorado{background:#e2e8f0;color:#475569}
 .conc-sug{background:var(--realce);border-radius:10px;padding:8px 12px;font-size:.84rem;grid-column:1/-1}
+
+.dre-graf{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:8px 0}
+.dre-graf .bloco{border:1px solid #e5e5e0;border-radius:10px;padding:10px;background:#fff}
+.dre-graf h4{margin:0 0 6px;font-size:14px}
+.dre-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;margin-top:6px}
+.dre-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.dre-tab td.n,.dre-tab th.n{white-space:nowrap}
+.dre-tab tr.dre-rec td{background:#e8f0fe;font-weight:700}
+.dre-tab tr.dre-luc td{background:#e6f4ea;font-weight:700}
+.dre-tab tr.dre-res td{background:#c8e6c9;font-weight:800;border-top:2px solid #2e7d32;border-bottom:2px solid #2e7d32}
+.dre-tab tr.dre-desp td.n{color:#b3261e}
+.dre-tab tr.dre-info td{color:#777;font-size:.92em}
+.dre-tab th.dre-mes{cursor:pointer}
+.dre-tab th.dre-sel,.dre-tab td.dre-sel{outline:2px solid #4f46e5;outline-offset:-2px}
+.dre-tab td.dre-tot,.dre-tab th.dre-tot{border-left:2px solid #999;font-weight:700}
 </style>
 </head>
 <body>
@@ -669,11 +684,11 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
     <div class="dica" id="dicaModoDre"></div>
     <div class="grade" id="dreCards" style="margin:10px 0"></div>
     <h3 id="dreTitulo" style="margin:14px 0 4px"></h3>
-    <div class="resultado" id="dreConta"></div>
-    <h3 style="margin:16px 0 4px">Mês a mês <small class="suave">(toque em um mês para ver a conta dele)</small></h3>
-    <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Mês</th><th class="n">Vendas</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">Margem</th></tr></thead><tbody id="dreMeses"></tbody></table></div>
-    <details style="margin:12px 0"><summary><b>Ver tabela completa, com todas as linhas mês por mês</b></summary>
-      <div class="tabela-wrap"><table class="tabela" id="tabelaDre"><thead id="dreCab"></thead><tbody id="dreCorpo"></tbody></table></div></details>
+    <div id="dreGraf" class="dre-graf"></div>
+    <h3 style="margin:16px 0 4px">📋 DRE completo, mês por mês <small class="suave">(toque no nome de um mês para destacar nos quadros acima)</small></h3>
+    <div class="tabela-wrap dre-wrap"><table class="tabela dre-tab" id="tabelaDre"><thead id="dreCab"></thead><tbody id="dreCorpo"></tbody></table></div>
+    <details style="margin:12px 0"><summary><b>Ver a conta explicada em palavras simples</b></summary>
+      <div class="resultado" id="dreConta" style="margin-top:8px"></div></details>
     <div class="aviso" id="avisoDre"></div>
     <div class="grupo-botoes"><button class="btn cinza" type="button" onclick="exportarDreCSV()">⬇️ DRE do ano (CSV)</button></div>
   </div>
@@ -6167,17 +6182,53 @@ function renderDRE(){
   h += linha('− Perdas', 'comida produzida que não foi vendida', -X.perdas, X.perdas > 0 ? 'erro' : '');
   h += linha('= RESULTADO: o que sobrou de verdade', DRE_SEL === 'ano' ? 'soma dos meses do ano' : 'neste mês', X.resultado, X.resultado < 0 ? 'erro' : 'ok', true);
   $('dreConta').innerHTML = h;
-  const linhaMes = (rot, x, sel, clique) => '<tr' + (clique ? ' onclick="' + clique + '" style="cursor:pointer' + (sel ? ';background:rgba(79,70,229,.12);font-weight:700' : '') + '"' : '') + '><td>' + rot + '</td><td class="n">' + brl(x.fat) + '</td><td class="n">' + brl(r2(x.fat - x.resultado)) + '</td><td class="n ' + (x.resultado < 0 ? 'erro' : 'ok') + '"><b>' + brl(x.resultado) + '</b></td><td class="n">' + (x.fat > 0 ? fmt(x.resultado / x.fat * 100, 0) + '%' : '—') + '</td></tr>';
-  $('dreMeses').innerHTML = D.meses.map(x => linhaMes(fmtMes(x.mes) + (x.fallback ? ' *' : ''), x, DRE_SEL === x.mes, "DRE_SEL='" + x.mes + "';renderDRE()")).join('') + linhaMes('<b>Ano ' + ano + '</b>', D.tot, DRE_SEL === 'ano', "DRE_SEL='ano';renderDRE()");
-  // tabela completa (recolhida)
+  // tabela completa (visível, com cores)
   const fm = v => typeof v === 'string' ? v : brl(v);
-  $('dreCab').innerHTML = '<tr><th style="min-width:270px;position:sticky;left:0;background:#fff">DRE ' + ano + '</th>' + D.meses.map(x => '<th class="n">' + fmtMes(x.mes) + '</th>').join('') + '<th class="n">TOTAL</th></tr>';
+  const maxRes = Math.max(1, ...D.meses.map(x => Math.abs(x.resultado)));
+  const cs = m => DRE_SEL === m ? ' dre-sel' : '';
+  $('dreCab').innerHTML = '<tr><th style="min-width:250px;position:sticky;left:0;background:#fff;z-index:1">DRE ' + ano + '</th>' + D.meses.map(x => '<th class="n dre-mes' + cs(x.mes) + '" onclick="DRE_SEL=\'' + x.mes + '\';renderDRE()">' + fmtMes(x.mes) + '</th>').join('') + '<th class="n dre-tot' + (DRE_SEL === 'ano' ? ' dre-sel' : '') + '" style="cursor:pointer" onclick="DRE_SEL=\'ano\';renderDRE()">TOTAL</th></tr>';
   $('dreCorpo').innerHTML = dreLinhas(D, modo).map(([rot, tipo, f]) => {
-    const estilo = tipo === 't' ? ' style="font-weight:700;background:#f3f3f1"' : (tipo === 'i' ? ' class="suave"' : '');
-    const fundo = tipo === 't' ? '#f3f3f1' : '#fff'; const stRot = ' style="min-width:270px;position:sticky;left:0;background:' + fundo + ';white-space:nowrap"';
-    const cel = v => '<td class="n' + (typeof v === 'number' && v < 0 && tipo === 't' ? ' erro' : '') + '" style="white-space:nowrap">' + fm(v) + '</td>';
-    return '<tr' + estilo + '><td' + stRot + '>' + esc(rot) + '</td>' + D.meses.map(x => cel(f(x))).join('') + cel(f(D.tot)) + '</tr>';
+    let cls = '';
+    if(rot === '= Receita líquida' || rot.indexOf('Receita bruta') === 0) cls = 'dre-rec';
+    else if(rot === '= Lucro bruto') cls = 'dre-luc';
+    else if(rot === '= Resultado do período') cls = 'dre-res';
+    else if(tipo === 'n') cls = 'dre-desp';
+    else if(tipo === 'i') cls = 'dre-info';
+    const fundo = cls === 'dre-rec' ? '#e8f0fe' : cls === 'dre-luc' ? '#e6f4ea' : cls === 'dre-res' ? '#c8e6c9' : '#fff';
+    const cel = (v, m, tot) => {
+      let st = '';
+      if(cls === 'dre-res' && !tot && typeof v === 'number'){ const al = (0.12 + 0.5 * Math.min(1, Math.abs(v) / maxRes)).toFixed(2); st = ' style="background:' + (v < 0 ? 'rgba(220,38,38,' + al + ')' : 'rgba(46,125,50,' + al + ')') + '"'; }
+      if(v === 0 && cls === 'dre-desp') st = ' style="color:#c4c4c0"';
+      const neg = typeof v === 'number' && v < 0 && (cls === 'dre-res' || cls === 'dre-luc' || cls === 'dre-rec');
+      return '<td class="n' + (tot ? ' dre-tot' : '') + (tot ? (DRE_SEL === 'ano' ? ' dre-sel' : '') : cs(m)) + (neg ? ' erro' : '') + '"' + st + '>' + fm(v) + '</td>';
+    };
+    return '<tr class="' + cls + '"><td style="min-width:250px;position:sticky;left:0;background:' + fundo + ';white-space:nowrap;z-index:1">' + esc(rot) + '</td>' + D.meses.map(x => cel(f(x), x.mes, false)).join('') + cel(f(D.tot), '', true) + '</tr>';
   }).join('') || '<tr><td>Sem dados neste ano.</td></tr>';
+  // gráficos
+  const W = 340, H = 190, tp = 14, bs = 26, al = H - tp - bs, n = Math.max(1, D.meses.length);
+  const mx = Math.max(1, ...D.meses.map(x => Math.max(x.fat, x.fat - x.resultado))); const bw = (W - 8) / n;
+  const barrasM = D.meses.map((x, i) => {
+    const g = Math.max(0, x.fat - x.resultado), xx = 4 + i * bw, w = Math.max(3, (bw - 4) / 2);
+    const hv = x.fat / mx * al, hg = g / mx * al, hr = Math.abs(x.resultado) / mx * al;
+    const sel = DRE_SEL === x.mes;
+    return '<g onclick="DRE_SEL=\'' + x.mes + '\';renderDRE()" style="cursor:pointer"><title>' + esc(fmtMes(x.mes)) + ' — Vendas ' + brl(x.fat) + ' | Gastos ' + brl(g) + ' | Sobrou ' + brl(x.resultado) + '</title>' +
+      (sel ? '<rect x="' + xx.toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + (H - bs + 4) + '" fill="rgba(79,70,229,.10)" rx="4"/>' : '') +
+      '<rect x="' + (xx + 1).toFixed(1) + '" y="' + (H - bs - hv).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hv.toFixed(1) + '" fill="#4f46e5" rx="2"/>' +
+      '<rect x="' + (xx + 1 + w).toFixed(1) + '" y="' + (H - bs - hg).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hg.toFixed(1) + '" fill="#f59e0b" rx="2"/>' +
+      '<text x="' + (xx + bw / 2).toFixed(1) + '" y="' + (H - 11) + '" font-size="9" text-anchor="middle" fill="#555">' + ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][parseInt(x.mes.slice(5, 7), 10) - 1] + '</text>' +
+      '<text x="' + (xx + bw / 2).toFixed(1) + '" y="' + (H - 1) + '" font-size="9" font-weight="700" text-anchor="middle" fill="' + (x.resultado < 0 ? '#b3261e' : '#2e7d32') + '">' + (x.resultado < 0 ? '-' : '') + abrevNum(Math.abs(x.resultado)) + '</text></g>';
+  }).join('');
+  const g1 = '<div class="bloco"><h4>📊 Entrou × Saiu em cada mês</h4><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%"><line x1="0" y1="' + (H - bs) + '" x2="' + W + '" y2="' + (H - bs) + '" stroke="#ccc"/>' + barrasM + '</svg>' +
+    '<div class="dre-leg"><span><i style="background:#4f46e5"></i>Vendas</span><span><i style="background:#f59e0b"></i>Gastos</span><span><b style="color:#2e7d32">verde</b>/<b style="color:#b3261e">vermelho</b> embaixo = o que sobrou</span></div></div>';
+  const fat = X.fat || 1;
+  const partes = [['Taxas', X.taxas, '#ef4444'], ['Ingredientes', X.custo, '#f59e0b'], ['Outras despesas', X.totalOutras, '#a855f7'], ['Custos fixos', X.fixoEst, '#0ea5e9'], ['Perdas', X.perdas, '#6b7280']].filter(p => p[1] > 0);
+  const sobrou = Math.max(0, X.resultado); let ax = 0;
+  const seg = partes.concat([[X.resultado < 0 ? 'Faltou' : 'Sobrou', X.resultado < 0 ? -X.resultado : sobrou, X.resultado < 0 ? '#b91c1c' : '#16a34a']]);
+  const tot = seg.reduce((t, p) => t + p[1], 0) || 1;
+  const faixa = seg.map(p => { const w = p[1] / tot * 100; const r = '<div title="' + esc(p[0]) + ': ' + brl(p[1]) + '" style="width:' + w.toFixed(2) + '%;background:' + p[2] + ';height:34px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700">' + (w >= 7 ? Math.round(p[1] / fat * 100) + '%' : '') + '</div>'; return r; }).join('');
+  const leg = seg.map(p => '<span><i style="background:' + p[2] + '"></i>' + esc(p[0]) + ' <b>' + brl(p[1]) + '</b> (' + fmt(p[1] / fat * 100, 0) + '%)</span>').join('');
+  const g2 = '<div class="bloco"><h4>🍰 Para onde foi cada R$ 100 vendidos — ' + (DRE_SEL === 'ano' ? 'ano' : esc(fmtMes(DRE_SEL))) + '</h4><div style="display:flex;border-radius:8px;overflow:hidden">' + faixa + '</div><div class="dre-leg" style="flex-direction:column;gap:4px">' + leg + '</div></div>';
+  $('dreGraf').innerHTML = g1 + g2;
   const fb = D.meses.filter(x => x.fallback).map(x => fmtMes(x.mes));
   $('avisoDre').innerHTML = (modo === 'fichas' && fb.length ? '* Em ' + fb.join(', ') + ' não há vendas lançadas com custo de ficha; nesses meses foi usado o custo pelas compras. ' : '') +
     'Custos fixos entram pela <b>estimativa</b> do cadastro de Custos; se houver despesa real da mesma categoria no mês, vale a real. Meses sem vendas lançadas (fev–mai/2026) usam o faturamento dos extratos.' +
