@@ -1152,6 +1152,12 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
       <div class="fixo"><button class="btn cinza" type="button" onclick="adicionarRetirada()">+ Adicionar</button></div>
     </div>
     <div class="tabela-wrap" style="margin-top:8px"><table class="tabela"><thead><tr><th>Valor</th><th>Para quê?</th><th>Motivo</th><th></th></tr></thead><tbody id="tabelaRetiradas"></tbody></table></div>
+    <details id="retMulti" style="margin:10px 0" ontoggle="if(this.open)renderRetMulti()"><summary><b>🔁 Classificar retiradas de vários dias (já lançadas)</b></summary>
+      <div class="dica" style="margin:8px 0">Escolha o período. Cada retirada aparece com a lista "Para quê?": ao escolher uma categoria do negócio, ela vira despesa; ao escolher uma pessoal, vai para a aba Pessoal. Pode trocar quantas vezes quiser.</div>
+      <div class="bloco-calc"><div><label for="retDe">De</label><input type="date" id="retDe" onchange="renderRetMulti()"></div><div><label for="retAte">Até</label><input type="date" id="retAte" onchange="renderRetMulti()"></div><div style="align-self:end"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="retSoSem" checked onchange="renderRetMulti()"> só as sem categoria</label></div></div>
+      <div class="tabela-wrap" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th>Data</th><th class="n">Valor</th><th>Motivo</th><th>Para quê?</th></tr></thead><tbody id="retMultiLista"></tbody></table></div>
+      <div id="retMultiInfo" class="suave" style="margin-top:6px"></div>
+    </details>
     <div class="resultado" id="caixaConferencia"></div>
     <div class="grupo-botoes">
       <button class="btn" type="button" onclick="fecharDia()">🔒 Fechar o dia</button>
@@ -6123,16 +6129,34 @@ function adicionarRetirada(){
   cx.retiradas = totalRetiradas(cx); // mantém o campo antigo em sincronia, por compatibilidade
   aplicarCatRetirada(d, r, cat);
   $('retiradaValor').value = ''; $('retiradaMotivo').value = ''; $('retiradaCat').value = 'Negócio';
-  renderRetiradas(); renderConferencia();
+  renderRetiradas(); renderConferencia(); if($('retMulti') && $('retMulti').open) renderRetMulti();
   if(retiradaPessoal(cat)) toast('Retirada anotada e enviada para Pessoal (' + cat + ').', 'ok');
   else if(cat.indexOf('Negócio: ') === 0) toast('Retirada anotada e lançada nas despesas (' + cat.slice(9) + ').', 'ok');
   $('retiradaValor').focus();
 }
-function mudarCatRetirada(id, cat){
-  const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d]; if(!cx || !Array.isArray(cx.retiradasLista)) return;
+function mudarCatRetirada(id, cat, dia){
+  const d = dia || $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d]; if(!cx) return;
+  if(!Array.isArray(cx.retiradasLista)){ // retirada antiga (só um total): vira um item da lista para poder classificar
+    if(!(cx.retiradas > 0)) return; cx.retiradasLista = [{id: uid(), valor: r2(cx.retiradas), motivo: '(retirada antiga, sem motivo registrado)', categoria: 'Negócio'}];
+    if(id === 'legado') id = cx.retiradasLista[0].id;
+  }
   const r = cx.retiradasLista.find(x => x.id === id); if(!r) return;
-  aplicarCatRetirada(d, r, cat); renderRetiradas();
+  aplicarCatRetirada(d, r, cat);
   toast(cat.indexOf('Negócio: ') === 0 ? 'Retirada lançada nas despesas (' + cat.slice(9) + ').' : !retiradaPessoal(cat) ? 'Retirada marcada como do negócio.' : 'Retirada enviada para Pessoal (' + cat + ').', 'ok');
+  renderRetiradas(); if($('retMulti') && $('retMulti').open) renderRetMulti(); renderConferencia();
+}
+function renderRetMulti(){
+  const el = $('retMultiLista'); if(!el) return;
+  if(!$('retDe').value){ const h = new Date(); h.setDate(h.getDate() - 30); $('retDe').value = pesIso(h); }
+  if(!$('retAte').value) $('retAte').value = dataHoje();
+  const de = $('retDe').value, ate = $('retAte').value, soSem = $('retSoSem').checked, linhas = [];
+  Object.keys(BD.caixaDias).sort().reverse().forEach(dia => {
+    if(dia < de || dia > ate) return; const cx = BD.caixaDias[dia];
+    const lista = Array.isArray(cx.retiradasLista) ? cx.retiradasLista : (cx.retiradas > 0 ? [{id: 'legado', valor: cx.retiradas, motivo: '(retirada antiga, sem motivo registrado)', categoria: 'Negócio'}] : []);
+    lista.forEach(r => { if(soSem && r.categoria && r.categoria !== 'Negócio') return; linhas.push({dia, r}); });
+  });
+  el.innerHTML = linhas.map(x => '<tr><td>' + fmtData(x.dia) + '</td><td class="n">' + brl(x.r.valor) + '</td><td>' + esc(x.r.motivo || '—') + '</td><td><select style="min-width:200px" onchange="mudarCatRetirada(\'' + x.r.id + '\',this.value,\'' + x.dia + '\')" aria-label="Para quê foi a retirada">' + retiradaOpcoesCat(x.r.categoria) + '</select></td></tr>').join('') || '<tr><td colspan="4" class="suave">Nenhuma retirada neste período' + (soSem ? ' sem categoria' : '') + '.</td></tr>';
+  $('retMultiInfo').textContent = linhas.length + ' retirada(s), total ' + brl(r2(soma(linhas, x => x.r.valor))) + '.';
 }
 function excluirRetirada(id){
   const d = $('caixaData').value || dataHoje();
@@ -6148,7 +6172,7 @@ function renderRetiradas(){
   if($('retiradaCat')){ const vAtual = $('retiradaCat').value || 'Negócio'; $('retiradaCat').innerHTML = retiradaOpcoesCat(vAtual); }
   const lista = Array.isArray(cx.retiradasLista) ? cx.retiradasLista : (cx.retiradas ? [{id: null, valor: cx.retiradas, motivo: '(retirada antiga, sem motivo registrado)'}] : []);
   $('tabelaRetiradas').innerHTML = lista.length ? lista.map(r =>
-    '<tr><td>' + brl(r.valor) + '</td><td>' + (r.id ? '<select style="min-width:190px" onchange="mudarCatRetirada(\'' + r.id + '\',this.value)" aria-label="Para quê foi a retirada">' + retiradaOpcoesCat(r.categoria) + '</select>' : '—') + '</td><td>' + esc(r.motivo || '—') + '</td><td>' + (r.id ? '<button class="btn vermelho pequeno" onclick="excluirRetirada(\'' + r.id + '\')" aria-label="Excluir">✕</button>' : '') + '</td></tr>'
+    '<tr><td>' + brl(r.valor) + '</td><td>' + '<select style="min-width:190px" onchange="mudarCatRetirada(\'' + (r.id || 'legado') + '\',this.value)" aria-label="Para quê foi a retirada">' + retiradaOpcoesCat(r.categoria) + '</select>' + '</td><td>' + esc(r.motivo || '—') + '</td><td>' + (r.id ? '<button class="btn vermelho pequeno" onclick="excluirRetirada(\'' + r.id + '\')" aria-label="Excluir">✕</button>' : '') + '</td></tr>'
   ).join('') : '<tr><td colspan="4"><div class="vazio">Nenhuma retirada registrada neste dia.</div></td></tr>';
 }
 function renderConferencia(){
