@@ -615,6 +615,7 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
         <button type="button" class="botao-inicio" data-p="compras" onclick="irPara('compras')"><span class="emoji">🧾</span><span class="rotulo">Compras</span></button>
         <button type="button" class="botao-inicio" data-p="conciliacao" onclick="irPara('conciliacao')"><span class="emoji">🏦</span><span class="rotulo">Conciliação bancária</span></button>
         <button type="button" class="botao-inicio" data-p="custos" onclick="irPara('custos')"><span class="emoji">💰</span><span class="rotulo">Custos</span></button>
+        <button type="button" class="botao-inicio" data-p="pessoal" onclick="irPara('pessoal')"><span class="emoji">🧍</span><span class="rotulo">Pessoal</span></button>
         <button type="button" class="botao-inicio" data-p="clientes" onclick="irPara('clientes')"><span class="emoji">👤</span><span class="rotulo">Clientes</span></button>
         <button type="button" class="botao-inicio" data-p="locais" onclick="irPara('locais')"><span class="emoji">📍</span><span class="rotulo">Locais</span></button>
         <button type="button" class="botao-inicio" data-p="dados" onclick="irPara('dados')"><span class="emoji">💾</span><span class="rotulo">Dados</span></button>
@@ -1146,10 +1147,11 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
     <h4>💸 Retiradas / sangria do dia</h4>
     <div class="flex-linha">
       <div style="flex:1"><label for="retiradaValor">Valor (R$)</label><input type="number" step="0.01" id="retiradaValor" inputmode="decimal" placeholder="0,00" onkeydown="if(event.key==='Enter')adicionarRetirada()"></div>
+      <div style="flex:2"><label for="retiradaCat">Para quê?</label><select id="retiradaCat"></select></div>
       <div style="flex:3"><label for="retiradaMotivo">Motivo</label><input type="text" id="retiradaMotivo" placeholder="Ex: troco pra feira, comprar gás, pagamento a fornecedor" onkeydown="if(event.key==='Enter')adicionarRetirada()"></div>
       <div class="fixo"><button class="btn cinza" type="button" onclick="adicionarRetirada()">+ Adicionar</button></div>
     </div>
-    <div class="tabela-wrap" style="margin-top:8px"><table class="tabela"><thead><tr><th>Valor</th><th>Motivo</th><th></th></tr></thead><tbody id="tabelaRetiradas"></tbody></table></div>
+    <div class="tabela-wrap" style="margin-top:8px"><table class="tabela"><thead><tr><th>Valor</th><th>Para quê?</th><th>Motivo</th><th></th></tr></thead><tbody id="tabelaRetiradas"></tbody></table></div>
     <div class="resultado" id="caixaConferencia"></div>
     <div class="grupo-botoes">
       <button class="btn" type="button" onclick="fecharDia()">🔒 Fechar o dia</button>
@@ -6054,34 +6056,57 @@ function totalRetiradas(cx){
   if(Array.isArray(cx.retiradasLista)) return soma(cx.retiradasLista, r => r.valor);
   return cx.retiradas || 0;
 }
+function retiradaOpcoesCat(sel){
+  const pes = (typeof PES_CATS !== 'undefined' ? PES_CATS : []).map(c => '<option value="' + esc(c[0]) + '"' + (sel === c[0] ? ' selected' : '') + '>' + esc(c[0]) + '</option>').join('');
+  return '<option value="Negócio"' + (!sel || sel === 'Negócio' ? ' selected' : '') + '>🏪 Negócio (troco, gás, fornecedor…)</option><optgroup label="🧍 Uso pessoal / casa">' + pes + '</optgroup>';
+}
+// liga a retirada ao gasto pessoal: se a categoria não for "Negócio", cria/atualiza o gasto na aba Pessoal
+function aplicarCatRetirada(dia, r, cat){
+  if(!Array.isArray(BD.pessoal)) BD.pessoal = [];
+  BD.pessoal = BD.pessoal.filter(g => g.retiradaId !== r.id);
+  r.categoria = cat || 'Negócio';
+  if(r.categoria !== 'Negócio') BD.pessoal.unshift({id: uid(), data: dia, valor: r.valor, categoria: r.categoria, forma: 'Dinheiro', desc: r.motivo || 'Retirada do caixa', origem: 'caixa', retiradaId: r.id});
+  salvar('caixaDias', 'pessoal');
+}
 function adicionarRetirada(){
   const d = $('caixaData').value || dataHoje();
   const cx = BD.caixaDias[d] || (BD.caixaDias[d] = {});
   const valor = parseNum($('retiradaValor').value);
   const motivo = $('retiradaMotivo').value.trim();
+  const cat = $('retiradaCat').value || 'Negócio';
   if(!(valor > 0)){ toast('Informe o valor retirado.', 'alerta'); return; }
   if(!motivo){ toast('Informe o motivo da retirada.', 'alerta'); return; }
   if(!Array.isArray(cx.retiradasLista)) cx.retiradasLista = [];
-  cx.retiradasLista.push({id: uid(), valor: r2(valor), motivo});
+  const r = {id: uid(), valor: r2(valor), motivo, categoria: 'Negócio'};
+  cx.retiradasLista.push(r);
   cx.retiradas = totalRetiradas(cx); // mantém o campo antigo em sincronia, por compatibilidade
-  salvar('caixaDias');
-  $('retiradaValor').value = ''; $('retiradaMotivo').value = '';
+  aplicarCatRetirada(d, r, cat);
+  $('retiradaValor').value = ''; $('retiradaMotivo').value = ''; $('retiradaCat').value = 'Negócio';
   renderRetiradas(); renderConferencia();
+  if(cat !== 'Negócio') toast('Retirada anotada e enviada para Pessoal (' + cat + ').', 'ok');
   $('retiradaValor').focus();
+}
+function mudarCatRetirada(id, cat){
+  const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d]; if(!cx || !Array.isArray(cx.retiradasLista)) return;
+  const r = cx.retiradasLista.find(x => x.id === id); if(!r) return;
+  aplicarCatRetirada(d, r, cat); renderRetiradas();
+  toast(cat === 'Negócio' ? 'Retirada marcada como do negócio.' : 'Retirada enviada para Pessoal (' + cat + ').', 'ok');
 }
 function excluirRetirada(id){
   const d = $('caixaData').value || dataHoje();
   const cx = BD.caixaDias[d]; if(!cx || !Array.isArray(cx.retiradasLista)) return;
   cx.retiradasLista = cx.retiradasLista.filter(r => r.id !== id);
   cx.retiradas = totalRetiradas(cx);
-  salvar('caixaDias'); renderRetiradas(); renderConferencia();
+  if(Array.isArray(BD.pessoal)) BD.pessoal = BD.pessoal.filter(g => g.retiradaId !== id);
+  salvar('caixaDias', 'pessoal'); renderRetiradas(); renderConferencia();
 }
 function renderRetiradas(){
   const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d] || {};
+  if($('retiradaCat') && !$('retiradaCat').options.length) $('retiradaCat').innerHTML = retiradaOpcoesCat('Negócio');
   const lista = Array.isArray(cx.retiradasLista) ? cx.retiradasLista : (cx.retiradas ? [{id: null, valor: cx.retiradas, motivo: '(retirada antiga, sem motivo registrado)'}] : []);
   $('tabelaRetiradas').innerHTML = lista.length ? lista.map(r =>
-    '<tr><td>' + brl(r.valor) + '</td><td>' + esc(r.motivo || '—') + '</td><td>' + (r.id ? '<button class="btn vermelho pequeno" onclick="excluirRetirada(\'' + r.id + '\')" aria-label="Excluir">✕</button>' : '') + '</td></tr>'
-  ).join('') : '<tr><td colspan="3"><div class="vazio">Nenhuma retirada registrada neste dia.</div></td></tr>';
+    '<tr><td>' + brl(r.valor) + '</td><td>' + (r.id ? '<select style="min-width:190px" onchange="mudarCatRetirada(\'' + r.id + '\',this.value)" aria-label="Para quê foi a retirada">' + retiradaOpcoesCat(r.categoria) + '</select>' : '—') + '</td><td>' + esc(r.motivo || '—') + '</td><td>' + (r.id ? '<button class="btn vermelho pequeno" onclick="excluirRetirada(\'' + r.id + '\')" aria-label="Excluir">✕</button>' : '') + '</td></tr>'
+  ).join('') : '<tr><td colspan="4"><div class="vazio">Nenhuma retirada registrada neste dia.</div></td></tr>';
 }
 function renderConferencia(){
   const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d] || {};
@@ -10488,7 +10513,7 @@ function renderPessoal(){
     (meta > 0 ? '<div class="linha-kv"><span>Sua meta do mês</span><b>' + brl(meta) + '</b></div><div class="' + (pode >= meta ? 'ok' : 'erro') + '" style="margin-top:6px"><b>' + (pode >= meta ? '✅ Meta batida: sobram ' + brl(r2(pode - meta)) + ' além dela.' : '⚠️ Faltam ' + brl(r2(meta - pode)) + ' para a meta. Veja onde cortar acima.') + '</b></div>' : '<div class="suave" style="margin-top:6px">Coloque uma meta acima para acompanhar.</div>') +
     '<div class="suave" style="margin-top:6px">Atenção: o resultado do negócio usa custos fixos estimados e só vale se todas as vendas e compras do mês estiverem lançadas.</div>';
   // lista da semana
-  $('pesLista').innerHTML = sem.slice().sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(g => '<tr><td>' + fmtData(g.data) + '</td><td>' + esc(g.desc || '—') + (g.origem === 'compra' ? ' <small class="suave">(veio das compras)</small>' : '') + '</td><td>' + esc(g.categoria || '') + '</td><td>' + esc(g.forma || '') + '</td><td class="n"><b>' + brl(g.valor) + '</b></td><td><button class="btn cinza" type="button" onclick="pesExcluir(\'' + g.id + '\')" aria-label="Apagar">✕</button></td></tr>').join('') || '<tr><td colspan="6" class="suave">Nada anotado nesta semana.</td></tr>';
+  $('pesLista').innerHTML = sem.slice().sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(g => '<tr><td>' + fmtData(g.data) + '</td><td>' + esc(g.desc || '—') + (g.origem === 'compra' ? ' <small class="suave">(veio das compras)</small>' : g.origem === 'caixa' ? ' <small class="suave">(retirada do caixa)</small>' : '') + '</td><td>' + esc(g.categoria || '') + '</td><td>' + esc(g.forma || '') + '</td><td class="n"><b>' + brl(g.valor) + '</b></td><td><button class="btn cinza" type="button" onclick="pesExcluir(\'' + g.id + '\')" aria-label="Apagar">✕</button></td></tr>').join('') || '<tr><td colspan="6" class="suave">Nada anotado nesta semana.</td></tr>';
   if($('pesImp') && $('pesImp').open) renderPesImport();
 }
 function pesItensCompras(){
