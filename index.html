@@ -3214,7 +3214,7 @@ function renderDespesas(){
   const filtro = $('filtroMesDespesa') ? $('filtroMesDespesa').value : '';
   const lista = (filtro ? BD.despesas.filter(d => (d.data || '').startsWith(filtro)) : BD.despesas).slice().sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   $('tabelaDespesas').innerHTML = lista.length ? lista.map(d =>
-    '<tr><td>' + fmtData(d.data) + '</td><td>' + esc(d.desc) + (d.compraId ? ' <span class="tag cinza">cupom</span>' : '') + '</td><td>' + esc(d.categoria) + '</td><td class="n">' + brl(d.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="editarDespesa(\'' + d.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="removerDespesa(\'' + d.id + '\')" aria-label="Excluir">✕</button></td></tr>'
+    '<tr><td>' + fmtData(d.data) + '</td><td>' + esc(d.desc) + (d.compraId ? ' <span class="tag cinza">cupom</span>' : '') + (d.retiradaId ? ' <span class="tag cinza">retirada do caixa</span>' : '') + '</td><td>' + esc(d.categoria) + '</td><td class="n">' + brl(d.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="editarDespesa(\'' + d.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="removerDespesa(\'' + d.id + '\')" aria-label="Excluir">✕</button></td></tr>'
   ).join('') : '<tr><td colspan="5"><div class="vazio">Nenhuma despesa no período.</div></td></tr>';
   $('somaDespesasPeriodo').textContent = brl(soma(lista, d => d.valor));
   const porCat = {}; lista.forEach(d => { porCat[d.categoria] = (porCat[d.categoria] || 0) + d.valor; });
@@ -6090,17 +6090,24 @@ function totalRetiradas(cx){
   if(Array.isArray(cx.retiradasLista)) return soma(cx.retiradasLista, r => r.valor);
   return cx.retiradas || 0;
 }
+const retiradaPessoal = c => (typeof PES_CATS !== 'undefined') && PES_CATS.some(p => p[0] === c);
 function retiradaOpcoesCat(sel){
-  const pes = (typeof PES_CATS !== 'undefined' ? PES_CATS : []).map(c => '<option value="' + esc(c[0]) + '"' + (sel === c[0] ? ' selected' : '') + '>' + esc(c[0]) + '</option>').join('');
-  return '<option value="Negócio"' + (!sel || sel === 'Negócio' ? ' selected' : '') + '>🏪 Negócio (troco, gás, fornecedor…)</option><optgroup label="🧍 Uso pessoal / casa">' + pes + '</optgroup>';
+  const o = (v, t) => '<option value="' + esc(v) + '"' + (sel === v ? ' selected' : '') + '>' + esc(t) + '</option>';
+  const neg = catsDespesa().map(c => o('Negócio: ' + c, c)).join('');
+  const pes = (typeof PES_CATS !== 'undefined' ? PES_CATS : []).map(c => o(c[0], c[0])).join('');
+  const geral = '<option value="Negócio"' + (!sel || sel === 'Negócio' ? ' selected' : '') + '>Negócio (sem categoria)</option>';
+  return '<optgroup label="🏪 Negócio">' + geral + neg + '</optgroup><optgroup label="🧍 Uso pessoal / casa">' + pes + '</optgroup>';
 }
-// liga a retirada ao gasto pessoal: se a categoria não for "Negócio", cria/atualiza o gasto na aba Pessoal
+// liga a retirada ao gasto pessoal: se a categoria for pessoal, cria/atualiza o gasto na aba Pessoal
 function aplicarCatRetirada(dia, r, cat){
   if(!Array.isArray(BD.pessoal)) BD.pessoal = [];
   BD.pessoal = BD.pessoal.filter(g => g.retiradaId !== r.id);
   r.categoria = cat || 'Negócio';
-  if(r.categoria !== 'Negócio') BD.pessoal.unshift({id: uid(), data: dia, valor: r.valor, categoria: r.categoria, forma: 'Dinheiro', desc: r.motivo || 'Retirada do caixa', origem: 'caixa', retiradaId: r.id});
-  salvar('caixaDias', 'pessoal');
+  if(retiradaPessoal(r.categoria)) BD.pessoal.unshift({id: uid(), data: dia, valor: r.valor, categoria: r.categoria, forma: 'Dinheiro', desc: r.motivo || 'Retirada do caixa', origem: 'caixa', retiradaId: r.id});
+  // retirada do negócio com categoria vira despesa (ex.: combustível, azeitona → Insumos avulsos), sem digitar de novo
+  BD.despesas = BD.despesas.filter(x => x.retiradaId !== r.id);
+  if(r.categoria.indexOf('Negócio: ') === 0) BD.despesas.unshift({id: uid(), data: dia, desc: r.motivo || 'Retirada do caixa', valor: r.valor, categoria: r.categoria.slice(9), origem: 'caixa', retiradaId: r.id});
+  salvar('caixaDias', 'pessoal', 'despesas');
 }
 function adicionarRetirada(){
   const d = $('caixaData').value || dataHoje();
@@ -6117,14 +6124,15 @@ function adicionarRetirada(){
   aplicarCatRetirada(d, r, cat);
   $('retiradaValor').value = ''; $('retiradaMotivo').value = ''; $('retiradaCat').value = 'Negócio';
   renderRetiradas(); renderConferencia();
-  if(cat !== 'Negócio') toast('Retirada anotada e enviada para Pessoal (' + cat + ').', 'ok');
+  if(retiradaPessoal(cat)) toast('Retirada anotada e enviada para Pessoal (' + cat + ').', 'ok');
+  else if(cat.indexOf('Negócio: ') === 0) toast('Retirada anotada e lançada nas despesas (' + cat.slice(9) + ').', 'ok');
   $('retiradaValor').focus();
 }
 function mudarCatRetirada(id, cat){
   const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d]; if(!cx || !Array.isArray(cx.retiradasLista)) return;
   const r = cx.retiradasLista.find(x => x.id === id); if(!r) return;
   aplicarCatRetirada(d, r, cat); renderRetiradas();
-  toast(cat === 'Negócio' ? 'Retirada marcada como do negócio.' : 'Retirada enviada para Pessoal (' + cat + ').', 'ok');
+  toast(cat.indexOf('Negócio: ') === 0 ? 'Retirada lançada nas despesas (' + cat.slice(9) + ').' : !retiradaPessoal(cat) ? 'Retirada marcada como do negócio.' : 'Retirada enviada para Pessoal (' + cat + ').', 'ok');
 }
 function excluirRetirada(id){
   const d = $('caixaData').value || dataHoje();
@@ -6132,11 +6140,12 @@ function excluirRetirada(id){
   cx.retiradasLista = cx.retiradasLista.filter(r => r.id !== id);
   cx.retiradas = totalRetiradas(cx);
   if(Array.isArray(BD.pessoal)) BD.pessoal = BD.pessoal.filter(g => g.retiradaId !== id);
-  salvar('caixaDias', 'pessoal'); renderRetiradas(); renderConferencia();
+  BD.despesas = BD.despesas.filter(x => x.retiradaId !== id);
+  salvar('caixaDias', 'pessoal', 'despesas'); renderRetiradas(); renderConferencia();
 }
 function renderRetiradas(){
   const d = $('caixaData').value || dataHoje(); const cx = BD.caixaDias[d] || {};
-  if($('retiradaCat') && !$('retiradaCat').options.length) $('retiradaCat').innerHTML = retiradaOpcoesCat('Negócio');
+  if($('retiradaCat')){ const vAtual = $('retiradaCat').value || 'Negócio'; $('retiradaCat').innerHTML = retiradaOpcoesCat(vAtual); }
   const lista = Array.isArray(cx.retiradasLista) ? cx.retiradasLista : (cx.retiradas ? [{id: null, valor: cx.retiradas, motivo: '(retirada antiga, sem motivo registrado)'}] : []);
   $('tabelaRetiradas').innerHTML = lista.length ? lista.map(r =>
     '<tr><td>' + brl(r.valor) + '</td><td>' + (r.id ? '<select style="min-width:190px" onchange="mudarCatRetirada(\'' + r.id + '\',this.value)" aria-label="Para quê foi a retirada">' + retiradaOpcoesCat(r.categoria) + '</select>' : '—') + '</td><td>' + esc(r.motivo || '—') + '</td><td>' + (r.id ? '<button class="btn vermelho pequeno" onclick="excluirRetirada(\'' + r.id + '\')" aria-label="Excluir">✕</button>' : '') + '</td></tr>'
