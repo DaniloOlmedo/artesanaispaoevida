@@ -1895,6 +1895,12 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
       <div><label for="despesaCat">Categoria</label><select id="despesaCat"></select></div>
     </div>
     <button class="btn" type="button" onclick="adicionarDespesa()">+ Registrar despesa</button>
+    <details style="margin-top:10px"><summary><b>⚙️ Editar as categorias das despesas</b></summary>
+      <div class="dica" style="margin:8px 0">Aqui ficam só as categorias do <b>negócio</b>. Gastos seus e da casa vão na aba <b>🧍 Pessoal</b>. As com 🔒 o sistema usa nos cálculos e não podem sair.</div>
+      <div id="catDespLista"></div>
+      <div class="bloco-calc" style="margin-top:8px"><div style="flex:2 1 200px"><label for="catDespNova">Nova categoria</label><input type="text" id="catDespNova" placeholder="ex.: Manutenção, Marketing" onkeydown="if(event.key==='Enter')catDespAdd()"></div></div>
+      <div class="grupo-botoes"><button class="btn" type="button" onclick="catDespAdd()">➕ Adicionar categoria</button><button class="btn cinza" type="button" onclick="catDespPadrao()">↩️ Voltar ao padrão</button></div>
+    </details>
     <div class="bloco-calc" style="margin-top:12px">
       <div><label for="filtroMesDespesa">Filtrar por mês</label><input type="month" id="filtroMesDespesa" onchange="renderDespesas()"></div>
       <div><button class="btn cinza pequeno" type="button" onclick="$('filtroMesDespesa').value='';renderDespesas()">Limpar filtro</button> <button class="btn cinza pequeno" type="button" onclick="exportarCSV('despesas')">⬇️ CSV</button></div>
@@ -3031,7 +3037,34 @@ function usosDoInsumo(ins){
 /* =====================================================================
    CUSTOS, TAXAS, PREFERÊNCIAS, DESPESAS  e  INSUMOS
    ===================================================================== */
-const CAT_DESPESA = ['Combustível/Transporte', 'Feira/Barraca', 'Equipamento', 'Insumos avulsos', 'Diversos', 'Moradia', 'Pessoal', 'Retirada/Pró-labore', 'Impostos/MEI', 'Outros'];
+const CAT_DESPESA = ['Combustível/Transporte', 'Feira/Barraca', 'Equipamento', 'Insumos avulsos', 'Serviços', 'Diversos', 'Retirada/Pró-labore', 'Impostos/MEI', 'Outros'];
+const CAT_DESP_FIXAS = ['Insumos avulsos', 'Diversos', 'Equipamento', 'Retirada/Pró-labore', 'Outros']; // o sistema usa nos cálculos: não podem sair
+// Categorias de despesa do negócio: lista editável (BD.config.catDespesa); sem lista própria, vale a padrão.
+function catsDespesa(extra){
+  const base = Array.isArray(BD.config.catDespesa) && BD.config.catDespesa.length ? BD.config.catDespesa.slice() : CAT_DESPESA.slice();
+  CAT_DESP_FIXAS.forEach(c => { if(!base.includes(c)) base.push(c); });
+  if(extra && !base.includes(extra)) base.push(extra);
+  return base;
+}
+function renderCatDesp(){
+  const el = $('catDespLista'); if(!el) return;
+  el.innerHTML = catsDespesa().map(c => '<span class="tag cinza" style="display:inline-flex;gap:6px;align-items:center;margin:3px">' + esc(c) + (CAT_DESP_FIXAS.includes(c) ? ' <small title="o sistema usa esta categoria nos cálculos">🔒</small>' : ' <button type="button" class="btn vermelho pequeno" style="padding:0 6px" onclick="catDespDel(' + JSON.stringify(c).replace(/"/g, '&quot;') + ')" aria-label="Remover categoria">✕</button>') + '</span>').join('');
+}
+function catDespAdd(){
+  const n = ($('catDespNova').value || '').trim(); if(!n){ toast('Digite o nome da nova categoria.', 'alerta'); return; }
+  const lista = catsDespesa(); if(lista.some(c => c.toLowerCase() === n.toLowerCase())){ toast('Essa categoria já existe.', 'alerta'); return; }
+  lista.push(n); BD.config.catDespesa = lista; salvar('config'); $('catDespNova').value = ''; $('despesaCat').innerHTML = ''; renderDespesas(); toast('Categoria "' + n + '" adicionada.', 'ok');
+}
+async function catDespDel(c){
+  if(CAT_DESP_FIXAS.includes(c)) return;
+  const usos = BD.despesas.filter(d => d.categoria === c).length;
+  if(!await confirmar('Remover a categoria "' + c + '" da lista?' + (usos ? '\nAs ' + usos + ' despesa(s) já lançadas nela continuam como estão.' : ''), {ok: 'Remover', perigo: true})) return;
+  BD.config.catDespesa = catsDespesa().filter(x => x !== c); salvar('config'); $('despesaCat').innerHTML = ''; renderDespesas();
+}
+async function catDespPadrao(){
+  if(!await confirmar('Voltar a lista de categorias ao padrão do sistema?', {ok: 'Voltar ao padrão'})) return;
+  delete BD.config.catDespesa; salvar('config'); $('despesaCat').innerHTML = ''; renderDespesas();
+}
 const CAT_PROLABORE = 'Retirada/Pró-labore';
 
 /* ---------- custos fixos ---------- */
@@ -3164,7 +3197,7 @@ function editarDespesa(id){
     {id: 'data', rotulo: 'Data', tipo: 'data', valor: d.data},
     {id: 'desc', rotulo: 'Descrição', valor: d.desc},
     {id: 'valor', rotulo: 'Valor (R$)', tipo: 'numero', valor: d.valor},
-    {id: 'cat', rotulo: 'Categoria', tipo: 'select', valor: d.categoria, opcoes: CAT_DESPESA.map(x => ({v: x, t: x}))}
+    {id: 'cat', rotulo: 'Categoria', tipo: 'select', valor: d.categoria, opcoes: catsDespesa(d.categoria).map(x => ({v: x, t: x}))}
   ], salvar: v => {
     if(!v.data || !v.desc || !(v.valor > 0)){ toast('Data, descrição e valor válidos, por favor.', 'alerta'); return false; }
     d.data = v.data; d.desc = v.desc; d.valor = v.valor; d.categoria = v.cat; salvar('despesas'); renderDespesas();
@@ -3176,7 +3209,8 @@ async function removerDespesa(id){
 }
 function renderDespesas(){
   const sel = $('despesaCat');
-  if(sel && !sel.options.length) sel.innerHTML = CAT_DESPESA.map(c => '<option>' + esc(c) + '</option>').join('');
+  if(sel && !sel.options.length) sel.innerHTML = catsDespesa().map(c => '<option>' + esc(c) + '</option>').join('');
+  renderCatDesp();
   const filtro = $('filtroMesDespesa') ? $('filtroMesDespesa').value : '';
   const lista = (filtro ? BD.despesas.filter(d => (d.data || '').startsWith(filtro)) : BD.despesas).slice().sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   $('tabelaDespesas').innerHTML = lista.length ? lista.map(d =>
@@ -8610,7 +8644,7 @@ function metasHTML(mes){
       '<input type="text" inputmode="decimal" placeholder="meta R$" value="' + (meta ? String(meta).replace('.', ',') : '') + '" onchange="salvarMeta(' + esc(JSON.stringify(chave)).replace(/&quot;/g, "'") + ', this.value)" aria-label="Meta de ' + esc(nome) + '">' +
       (meta > 0 ? '<div class="barra ' + cor + '" style="grid-column:1/-1"><i style="width:' + Math.min(100, p) + '%"></i></div>' : '') + '</div>';
   };
-  const cats = CAT_DESPESA.filter(c => c !== CAT_PROLABORE);
+  const cats = catsDespesa().filter(c => c !== CAT_PROLABORE);
   Object.keys(real).forEach(c => { if(c !== CAT_PROLABORE && !cats.includes(c)) cats.push(c); });
   return linha('Faturamento (vender pelo menos)', '__fat', m.fat, 'fat') +
     '<h3 style="margin-top:14px">Teto de gasto por categoria (gastar no máximo)</h3>' +
@@ -10233,7 +10267,7 @@ function concDespesa(id){
   const l = BD.conciliacao.find(x => x.id === id); if(!l) return;
   formModal({titulo: 'Lançar como despesa', campos: [
     {id: 'desc', rotulo: 'Descrição', valor: l.desc},
-    {id: 'cat', rotulo: 'Categoria', tipo: 'select', valor: 'Diversos', opcoes: CAT_DESPESA.map(x => ({v: x, t: x}))}
+    {id: 'cat', rotulo: 'Categoria', tipo: 'select', valor: 'Diversos', opcoes: catsDespesa().map(x => ({v: x, t: x}))}
   ], salvar: v => {
     if(!v.desc){ toast('Informe a descrição.', 'alerta'); return false; }
     const did = uid();
