@@ -1915,6 +1915,25 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
       <tfoot><tr><td colspan="3">TOTAL NO PERÍODO</td><td class="n" id="somaDespesasPeriodo">R$ 0,00</td><td></td></tr></tfoot></table></div>
     <div id="resumoDespesasCat"></div>
   </div>
+  <div class="painel">
+    <h2>🏠 Aluguel dividido (Artesanais · Família · Consultório)</h2>
+    <div class="aviso">O aluguel é dividido em <b>3 partes iguais</b>. Digite aqui o valor total e quanto o consultório pagou: o sistema lança a parte do Artesanais em <b>Despesas</b>, a parte da família na aba <b>Pessoal</b> e guarda quanto o consultório ainda te deve. <b>Não lance o aluguel de novo</b> em Despesas nem em Contas a pagar, senão conta em dobro.</div>
+    <div class="bloco-calc">
+      <div><label for="alData">Data do pagamento</label><input type="date" id="alData"></div>
+      <div><label for="alTotal">Valor total do aluguel (R$)</label><input type="text" id="alTotal" inputmode="decimal" placeholder="0,00"></div>
+      <div><label for="alConsul">Consultório pagou (R$)</label><input type="text" id="alConsul" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <button class="btn" type="button" onclick="alugarDividir()">➕ Lançar a divisão</button>
+    <div id="alResumo" style="margin-top:12px"></div>
+    <h3 style="margin-top:14px">Quanto o consultório te deve</h3>
+    <div id="alSaldo"></div>
+    <div class="bloco-calc" style="margin-top:8px">
+      <div><label for="alPagoData">Data</label><input type="date" id="alPagoData"></div>
+      <div><label for="alPagoValor">Consultório te pagou (R$)</label><input type="text" id="alPagoValor" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <button class="btn cinza" type="button" onclick="alugarReceber()">✅ Registrar pagamento do consultório</button>
+    <div class="tabela-wrap" style="margin-top:10px"><table class="tabela"><thead><tr><th>Data</th><th>O que foi</th><th class="n">Valor R$</th><th>Ação</th></tr></thead><tbody id="alTabela"></tbody></table></div>
+  </div>
 </section>
 
 <!-- ============ DADOS ============ -->
@@ -2260,10 +2279,10 @@ const CHAVES = {
   vendas:'vendas', compras:'compras', estoque:'estoque', estoqueComponentes:'estoqueComponentes', despesas:'despesas',
   config:'config', produtos:'produtos', perdas:'perdas', caixaDias:'caixaDias', totemStats:'totemStats', locais:'locais', fornecedores:'fornecedores', clientes:'clientes',
   etiquetaSabores:'etiquetaSabores', etiquetaLotes:'etiquetaLotes',
-  nutriIngredientes:'nutriIngredientes', nutriReceitas:'nutriReceitas', contasPagar:'contasPagar', conferenciasCartao:'conferenciasCartao', conciliacao:'conciliacao', dasMei:'dasMei', taras:'taras', getnetVendas:'getnetVendas', pessoal:'pessoal'
+  nutriIngredientes:'nutriIngredientes', nutriReceitas:'nutriReceitas', contasPagar:'contasPagar', conferenciasCartao:'conferenciasCartao', conciliacao:'conciliacao', dasMei:'dasMei', taras:'taras', getnetVendas:'getnetVendas', pessoal:'pessoal', acertos:'acertos'
 };
 const CHAVES_ANTIGAS = ['custos','taxas','insumos','fichas','formulasMassa','vendas','compras','estoque','estoqueComponentes','despesas'];
-const PADRAO_TIPO = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[]};
+const PADRAO_TIPO = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[], acertos:[]};
 const CONFIG_PADRAO = {
   arredondar:'90', taxaBase:'credito', volumeMensal:0, semEstoque:false, backupFechar:true,
   valoresComanda:false, imprimirAuto:false, meiLimite:81000, meiMeses:12, tema:'auto', consumoPadrao:'viagem', rodapeComanda:'',
@@ -2288,7 +2307,7 @@ const PRODUTOS_INICIAIS = [
   {nome:'💧 Água com Gás', preco:5.00, custo:0, categoria:'Bebidas'},
   {nome:'💧 Água sem Gás', preco:4.00, custo:0, categoria:'Bebidas'}
 ];
-const BD = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], receitaMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[]};
+const BD = {custos:[], taxas:{}, insumos:[], fichas:[], formulasMassa:[], receitaMassa:[], vendas:[], compras:[], estoque:[], estoqueComponentes:[], despesas:[], config:{}, produtos:[], perdas:[], caixaDias:{}, totemStats:{}, locais:[], fornecedores:[], clientes:[], etiquetaSabores:[], etiquetaLotes:[], nutriIngredientes:[], nutriReceitas:[], contasPagar:[], conferenciasCartao:[], conciliacao:[], dasMei:[], taras:[], getnetVendas:[], pessoal:[], acertos:[]};
 const ESTADO = {erroGravacao:false, leituraCorrompida:[], avisoBackupFechado:false, ultimoSnapshot:0};
 let fichaAtual = null;      // id da ficha aberta
 let carrinhoAtual = [];
@@ -2694,7 +2713,7 @@ function acharInsumo(ref){ // ref: {insumoId, nome}
   return acharInsumoPorNome(ref.nome);
 }
 function normalizarBD(){
-  const arrs = ['custos','insumos','fichas','formulasMassa','vendas','compras','estoque','estoqueComponentes','despesas','produtos','perdas','locais','fornecedores','etiquetaSabores','etiquetaLotes','nutriIngredientes','nutriReceitas','contasPagar','conferenciasCartao','conciliacao','dasMei','taras'];
+  const arrs = ['custos','insumos','fichas','formulasMassa','vendas','compras','estoque','estoqueComponentes','despesas','produtos','perdas','locais','fornecedores','etiquetaSabores','etiquetaLotes','nutriIngredientes','nutriReceitas','contasPagar','conferenciasCartao','conciliacao','dasMei','taras','pessoal','acertos'];
   arrs.forEach(k => { if(!Array.isArray(BD[k])) BD[k] = []; });
   if(!BD.taxas || typeof BD.taxas !== 'object' || Array.isArray(BD.taxas)) BD.taxas = {};
   if(!BD.caixaDias || typeof BD.caixaDias !== 'object' || Array.isArray(BD.caixaDias)) BD.caixaDias = {};
@@ -3067,6 +3086,64 @@ async function catDespDel(c){
   if(!await confirmar('Remover a categoria "' + c + '" da lista?' + (usos ? '\nAs ' + usos + ' despesa(s) já lançadas nela continuam como estão.' : ''), {ok: 'Remover', perigo: true})) return;
   BD.config.catDespesa = catsDespesa().filter(x => x !== c); salvar('config'); $('despesaCat').innerHTML = ''; renderDespesas();
 }
+
+/* ---------- Aluguel dividido em 3 (Artesanais / Família / Consultório) ---------- */
+const CAT_ALUGUEL = 'Aluguel';
+function alugarGarantirCategoria(){
+  const lista = catsDespesa();
+  if(!lista.includes(CAT_ALUGUEL)){ lista.push(CAT_ALUGUEL); BD.config.catDespesa = lista; }
+  // o custo fixo estimado do aluguel passa a ter categoria própria: o valor real substitui só o aluguel, não os outros "Serviços"
+  (BD.custos || []).forEach(c => { if(/alug/i.test(c.desc || '') && c.cat !== CAT_ALUGUEL) c.cat = CAT_ALUGUEL; });
+  if($('despesaCat')) $('despesaCat').innerHTML = '';
+}
+function alugarSaldo(){ return r2(soma(BD.acertos.filter(a => a.de === 'Consultório'), a => a.tipo === 'pago' ? -a.valor : a.valor)); }
+function alugarDividir(){
+  const total = r2(parseNum($('alTotal').value, 0)), consul = r2(parseNum($('alConsul').value, 0));
+  const data = $('alData').value || dataHoje();
+  if(!(total > 0)) return toast('Digite o valor total do aluguel.', 'alerta');
+  if(consul < 0 || consul > total) return toast('Confira quanto o consultório pagou.', 'alerta');
+  const mes = data.slice(0, 7);
+  const cota = r2(total / 3), resto = r2(total - 2 * cota); // o centavo que sobra fica na parte da família
+  const parteFamilia = resto;
+  const deve = Math.max(0, r2(cota - consul));
+  const ja = BD.acertos.some(a => a.rateioMes === mes) || BD.despesas.some(d => d.rateioMes === mes);
+  const rotulo = 'Total ' + brl(total) + ': Artesanais ' + brl(cota) + ', Família ' + brl(parteFamilia) + ', Consultório ' + brl(cota) + (deve > 0 ? ' (ele pagou ' + brl(consul) + ', ficou devendo ' + brl(deve) + ')' : '');
+  confirmar((ja ? 'Já existe uma divisão de aluguel em ' + mes + '. Ela será SUBSTITUÍDA.\n\n' : '') + rotulo + '\n\nLançar?', {titulo: 'Aluguel dividido', ok: 'Lançar'}).then(ok => {
+    if(!ok) return;
+    BD.despesas = BD.despesas.filter(d => d.rateioMes !== mes);
+    BD.pessoal = BD.pessoal.filter(p => p.rateioMes !== mes);
+    BD.acertos = BD.acertos.filter(a => a.rateioMes !== mes);
+    alugarGarantirCategoria();
+    BD.despesas.unshift({id: uid(), data, desc: 'Aluguel — parte do Artesanais (1/3 de ' + brl(total) + ')', categoria: CAT_ALUGUEL, valor: cota, rateioMes: mes});
+    BD.pessoal.unshift({id: uid(), data, valor: parteFamilia, categoria: 'Casa e contas', forma: '', desc: 'Aluguel — parte da família (1/3 de ' + brl(total) + ')', origem: 'aluguel', rateioMes: mes});
+    if(deve > 0) BD.acertos.unshift({id: uid(), data, de: 'Consultório', tipo: 'devido', valor: deve, desc: 'Parte do aluguel de ' + mes + ' que o consultório não pagou (cota ' + brl(cota) + ', pagou ' + brl(consul) + ')', rateioMes: mes});
+    salvar('despesas', 'pessoal', 'acertos', 'config', 'custos');
+    $('alTotal').value = ''; $('alConsul').value = '';
+    renderDespesas(); renderCustos && renderCustos();
+    toast('Aluguel dividido e lançado.', 'ok', {ms: 7000});
+  });
+}
+function alugarReceber(){
+  const v = r2(parseNum($('alPagoValor').value, 0)); const data = $('alPagoData').value || dataHoje();
+  if(!(v > 0)) return toast('Digite quanto o consultório pagou.', 'alerta');
+  BD.acertos.unshift({id: uid(), data, de: 'Consultório', tipo: 'pago', valor: v, desc: 'Consultório pagou parte do que devia'});
+  salvar('acertos'); $('alPagoValor').value = ''; renderAluguel(); toast('Pagamento registrado.', 'ok');
+}
+async function alugarExcluirAcerto(id){
+  const a = BD.acertos.find(x => x.id === id); if(!a) return;
+  if(!await confirmar('Excluir este registro (' + brl(a.valor) + ')?', {ok: 'Excluir', perigo: true})) return;
+  BD.acertos = BD.acertos.filter(x => x.id !== id); salvar('acertos'); renderAluguel();
+}
+function renderAluguel(){
+  if(!$('alTabela')) return;
+  if($('alData') && !$('alData').value) $('alData').value = dataHoje();
+  if($('alPagoData') && !$('alPagoData').value) $('alPagoData').value = dataHoje();
+  const saldo = alugarSaldo();
+  $('alSaldo').innerHTML = '<div class="linha-kv"><span>' + (saldo > 0 ? 'O consultório ainda te deve' : saldo < 0 ? 'Você deve ao consultório' : 'Tudo acertado') + '</span><b class="' + (saldo > 0 ? 'erro' : 'ok') + '">' + brl(Math.abs(saldo)) + '</b></div>';
+  const lista = BD.acertos.slice().sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  $('alTabela').innerHTML = lista.length ? lista.map(a => '<tr><td>' + fmtData(a.data) + '</td><td>' + esc(a.desc) + '</td><td class="n">' + (a.tipo === 'pago' ? '−' : '') + brl(a.valor) + '</td><td><button class="btn vermelho pequeno" onclick="alugarExcluirAcerto(\'' + a.id + '\')" aria-label="Excluir">✕</button></td></tr>').join('') : '<tr><td colspan="4"><div class="vazio">Nada registrado ainda.</div></td></tr>';
+  $('alResumo').innerHTML = '';
+}
 async function catDespPadrao(){
   if(!await confirmar('Voltar a lista de categorias ao padrão do sistema?', {ok: 'Voltar ao padrão'})) return;
   BD.config.catDespesa = CAT_DESPESA.slice(); salvar('config'); // grava a lista padrão (em vez de apagar) para o outro aparelho receber também
@@ -3226,6 +3303,7 @@ function renderDespesas(){
   $('somaDespesasPeriodo').textContent = brl(soma(lista, d => d.valor));
   const porCat = {}; lista.forEach(d => { porCat[d.categoria] = (porCat[d.categoria] || 0) + d.valor; });
   const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  renderAluguel();
   $('resumoDespesasCat').innerHTML = cats.length ? '<h3>Por categoria</h3>' + cats.map(([c, v]) => '<div class="linha-kv"><span>' + esc(c) + '</span><b>' + brl(v) + '</b></div>').join('') : '';
 }
 
@@ -8214,7 +8292,7 @@ function mesclarVendasArquivo(event){
    estoque) — fichas, insumos e configurações continuam só deste
    aparelho, como sempre.
    ===================================================================== */
-const SYNC_TIPOS = ['vendas', 'despesas', 'perdas', 'compras', 'contasPagar', 'conferenciasCartao', 'dasMei', 'estoqueComponentes', 'taras', 'pessoal'];
+const SYNC_TIPOS = ['vendas', 'despesas', 'perdas', 'compras', 'contasPagar', 'conferenciasCartao', 'dasMei', 'estoqueComponentes', 'taras', 'pessoal', 'acertos'];
 // Cadastros (fichas, insumos...): só entram na nuvem DEPOIS que este aparelho "adotou" os cadastros da nuvem
 // ou foi escolhido como base (ver syncSemearCadastros / syncAdotarCadastros). Isso evita que um aparelho
 // com dados antigos sobrescreva os cadastros mais novos sem ninguém perceber.
@@ -8232,7 +8310,7 @@ const SYNC_CHAVE_LS = 'syncConfig';
 // mundo. É esse o motivo de pedidos "pagos" voltarem a aparecer como "pendentes".
 const SYNC_ULTIMO_CHAVE_LS = 'syncUltimoEnviado';
 let _syncDb = null, _syncListeners = [], _syncPronto = false, _syncTimer = null, _syncSalvarUltimoTimer = null;
-const _syncUltimoEnviado = {vendas: {}, despesas: {}, perdas: {}, compras: {}, contasPagar: {}, conferenciasCartao: {}, caixaDias: {}, dasMei: {}, estoqueComponentes: {}, taras: {}, pessoal: {}, cadastros: {}, custos: {}, insumos: {}, fichas: {}, formulasMassa: {}, produtos: {}, locais: {}, fornecedores: {}, clientes: {}, etiquetaSabores: {}, nutriIngredientes: {}, nutriReceitas: {}};
+const _syncUltimoEnviado = {vendas: {}, despesas: {}, perdas: {}, compras: {}, contasPagar: {}, conferenciasCartao: {}, caixaDias: {}, dasMei: {}, estoqueComponentes: {}, taras: {}, pessoal: {}, acertos: {}, cadastros: {}, custos: {}, insumos: {}, fichas: {}, formulasMassa: {}, produtos: {}, locais: {}, fornecedores: {}, clientes: {}, etiquetaSabores: {}, nutriIngredientes: {}, nutriReceitas: {}};
 function syncCarregarUltimoEnviado(){
   try{
     const t = JSON.parse(KV.getItem(SYNC_ULTIMO_CHAVE_LS));
@@ -10063,7 +10141,7 @@ const SUBABAS = {
   dashboard: [['📊','Visão geral',['Resumo de','Resumo do mês','Funil']], ['💳','Finanças',['Situação']], ['🚦','Saúde e metas',['Saúde','Metas']], ['🧪','Simulador',['Simulador']], ['📈','Movimento',['Movimento','Estoque acabando','Top 5']], ['🗓️','Ano',['Resumo do ano']], ['📅','Mês',['Resumo mensal']], ['📑','DRE',['DRE']], ['📊','Limite MEI',['limite MEI']], ['🧾','DAS-MEI',['DAS-MEI']], ['💳','Cartão',['Conferência']]],
   caixa: [['💵','Fechamento',['Fechamento de caixa']], ['🧾','Recibo',['Recibo']]],
   compras: [['💳','Contas a pagar',['Contas a pagar']], ['🚚','Fornecedores',['Fornecedores']], ['🧾','Compras e cupons',['Compras e cupons','Cupons cadastrados']]],
-  custos: [['📉','Despesas reais',['Despesas reais']], ['💰','Custos fixos',['Custos fixos']], ['💳','Taxas',['Taxas de pagamento']], ['⚙️','Preferências',['Preferências']], ['🏷️','Identidade',['Identidade']], ['🖥️','Totem',['Totem']]],
+  custos: [['📉','Despesas reais',['Despesas reais']], ['💰','Custos fixos',['Custos fixos']], ['💳','Taxas',['Taxas de pagamento']], ['⚙️','Preferências',['Preferências']], ['🏷️','Identidade',['Identidade']], ['🖥️','Totem',['Totem']], ['🏠','Aluguel dividido',['Aluguel dividido']]],
   estoque: [['📦','Cadastro',['Estoque —']], ['🥟','Empanadas',['Empanadas —']], ['⚖️','Taras',['Taras —']], ['🔢','Contagem',['Contagem','Fechamento do dia']], ['🗑️','Perdas',['Sobras']]],
   vendas: [['🛒','Pedido',['Tirar pedido']], ['👨‍🍳','Fila',[],'fila'], ['📋','Registrados',['Pedidos registrados']], ['📝','Histórico',['retroativa','históricos']]],
   nutricional: [['🔬','Tabela',['Tabela nutricional']], ['📂','Receitas',['Receitas salvas']], ['🧪','Ingredientes',['Ingredientes']]],
@@ -10504,7 +10582,7 @@ function renderConcFaltando(mes, temExtrato){
     : '<div class="aviso ok-a">✅ Tudo o que foi lançado em ' + fmtMes(mes) + ' tem correspondência no extrato.</div>';
 }
 /* ---------- PESSOAL: gastos pessoais, semana a semana ---------- */
-const PES_CATS = [['Mercado e comida em casa', '#16a34a'], ['Lanche e restaurante', '#f59e0b'], ['Transporte e combustível', '#0ea5e9'], ['Casa e contas', '#6366f1'], ['Saúde', '#ef4444'], ['Lazer', '#a855f7'], ['Roupas e cuidados', '#ec4899'], ['Educação', '#14b8a6'], ['Família e presentes', '#f97316'], ['Dívidas e cartão', '#6b7280'], ['Outros', '#94a3b8']];
+const PES_CATS = [['Mercado e comida em casa', '#16a34a'], ['Lanche e restaurante', '#f59e0b'], ['Transporte e combustível', '#0ea5e9'], ['Casa e contas', '#6366f1'], ['Saúde', '#ef4444'], ['Lazer', '#a855f7'], ['Roupas e cuidados', '#ec4899'], ['Educação', '#14b8a6'], ['Família e presentes', '#f97316'], ['Filho — Porto Alegre', '#0891b2'], ['Filha — Apucarana', '#d946ef'], ['Dívidas e cartão', '#6b7280'], ['Outros', '#94a3b8']];
 const PES_FORMAS = ['Dinheiro', 'Pix', 'Débito', 'Crédito'];
 let PES_SEM = null; const PES_SEL = new Set();
 const pesCor = c => { const x = PES_CATS.find(p => p[0] === c); return x ? x[1] : '#94a3b8'; };
