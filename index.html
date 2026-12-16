@@ -7321,12 +7321,15 @@ async function pastaCuponsEscolher(){
 function fotoCupomEscolhida(inp){
   FOTO_CUPOM_PENDENTE = inp.files && inp.files[0] ? inp.files[0] : null; FOTO_CUPOM_ORIGEM = null;
   const pv = $('cupomFotoPrev'); if(!pv) return;
-  if(FOTO_CUPOM_PENDENTE){ pv.src = URL.createObjectURL(FOTO_CUPOM_PENDENTE); pv.style.display = ''; } else { pv.removeAttribute('src'); pv.style.display = 'none'; }
+  if(FOTO_CUPOM_PENDENTE && !/pdf/i.test(FOTO_CUPOM_PENDENTE.type || '')){ pv.src = URL.createObjectURL(FOTO_CUPOM_PENDENTE); pv.style.display = ''; } else { pv.removeAttribute('src'); pv.style.display = 'none'; }
 }
 function fotoCupomLimpar(){ FOTO_CUPOM_PENDENTE = null; FOTO_CUPOM_ORIGEM = null; const i = $('cupomFoto'); if(i) i.value = ''; const pv = $('cupomFotoPrev'); if(pv){ pv.removeAttribute('src'); pv.style.display = 'none'; } }
-function fotoNomeArquivo(c){
+function fotoNomeArquivo(c, file){
   const lim = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
-  return (c.data || dataHoje()) + '_' + (lim(c.mercado) || 'compra') + '_cupom-' + (lim(c.numero) || String(c.id).slice(-5)) + '.jpg';
+  const pdf = !!(file && (/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '')));
+  const data = c.data || dataHoje();
+  // guarda numa subpasta do mês (AAAA-MM), igual à organização que você já tem na pasta
+  return data.slice(0, 7) + '/' + data + '_' + (lim(c.mercado) || 'compra') + '_cupom-' + (lim(c.numero) || String(c.id).slice(-5)) + (pdf ? '.pdf' : '.jpg');
 }
 function fotoComprimir(file, max, q){
   max = max || 1800; q = q || 0.82;
@@ -7345,13 +7348,20 @@ function fotoComprimir(file, max, q){
 // Guarda a foto na pasta escolhida (ou baixa, se não houver pasta). Retorna 'pasta' ou 'baixado'.
 async function fotoGuardarCupom(file, nome, origem){
   const hp = pastaGarantir(true); // pede permissão logo, ainda dentro do clique do usuário
-  const blob = await fotoComprimir(file);
+  const ehPdf = /\.pdf$/i.test(nome);
+  const blob = ehPdf ? file : await fotoComprimir(file);
   const h = await hp;
-  if(h){ const fh = await h.getFileHandle(nome, {create: true}); const w = await fh.createWritable(); await w.write(blob); await w.close(); if(origem && origem.nome && origem.nome !== nome){ try{ await h.removeEntry(origem.nome); }catch(e){} } return 'pasta'; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const partes = nome.split('/'), arq = partes.pop();
+  if(h){
+    let dir = h; for(const sub of partes) dir = await dir.getDirectoryHandle(sub, {create: true});
+    const fh = await dir.getFileHandle(arq, {create: true}); const w = await fh.createWritable(); await w.write(blob); await w.close();
+    if(origem && origem.nome){ try{ await h.removeEntry(origem.nome); }catch(e){} }
+    return 'pasta';
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = arq; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return 'baixado';
 }
-const FOTO_EXT = /\.(jpe?g|png|webp|bmp|gif)$/i, FOTO_ORGANIZADA = /^\d{4}-\d{2}-\d{2}_.+_cupom-/;
+const FOTO_EXT = /\.(jpe?g|png|webp|bmp|gif|pdf)$/i, FOTO_ORGANIZADA = /^\d{4}-\d{2}-\d{2}_.+_cupom-/;
 // Lista as fotos mais novas da pasta que ainda NÃO foram organizadas pelo sistema
 async function fotoPastaListar(h){
   const out = [];
@@ -7371,8 +7381,8 @@ async function fotoPegarDaPasta(compraId){
   const urls = [];
   const html = itens.length
     ? '<div class="dica">Clique na foto do cupom que você está lançando. A mais nova vem primeiro.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px">' +
-      itens.map((it, i) => { const u = URL.createObjectURL(it.f); urls.push(u);
-        return '<button type="button" class="btn cinza" data-i="' + i + '" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;height:auto"><img src="' + u + '" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:6px"><small>' + new Date(it.f.lastModified).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + '</small></button>'; }).join('') + '</div>'
+      itens.map((it, i) => { const ehPdf = /\.pdf$/i.test(it.nome); const u = ehPdf ? '' : URL.createObjectURL(it.f); if(u) urls.push(u);
+        return '<button type="button" class="btn cinza" data-i="' + i + '" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;height:auto">' + (ehPdf ? '<div style="width:100%;height:130px;display:flex;align-items:center;justify-content:center;font-size:42px">📄<small style="font-size:13px;margin-left:4px">PDF</small></div>' : '<img src="' + u + '" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:6px">') + '<small>' + esc(it.nome.length > 22 ? it.nome.slice(0, 20) + '…' : it.nome) + '<br>' + new Date(it.f.lastModified).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + '</small></button>'; }).join('') + '</div>'
     : '<div class="aviso">Nenhuma foto nova na pasta "' + esc(h.name) + '". Tire a foto do cupom com o app do OneDrive no celular (salvando nessa pasta), espere alguns segundos e abra de novo.</div>';
   const c = compraId ? BD.compras.find(x => x.id === compraId) : null;
   abrirModal({titulo: '📥 Fotos novas na pasta "' + h.name + '"', html, largo: true,
@@ -7381,13 +7391,13 @@ async function fotoPegarDaPasta(compraId){
     aoAbrir: ctl => ctl.el.querySelectorAll('button[data-i]').forEach(b => b.onclick = async () => {
       const it = itens[+b.dataset.i];
       if(c){
-        const nome = fotoNomeArquivo(c);
+        const nome = fotoNomeArquivo(c, it.f);
         try{ const onde = await fotoGuardarCupom(it.f, nome, {nome: it.nome}); c.foto = nome; salvar('compras'); renderCompras(); toast('📷 Foto guardada: ' + nome, 'ok'); }
         catch(e){ toast('Não consegui guardar a foto: ' + e.message, 'erro'); return; }
       }else{
         FOTO_CUPOM_PENDENTE = it.f; FOTO_CUPOM_ORIGEM = {nome: it.nome};
-        const pv = $('cupomFotoPrev'); pv.src = URL.createObjectURL(it.f); pv.style.display = '';
-        toast('Foto escolhida — ela é guardada quando você salvar o cupom.', 'ok');
+        const pv = $('cupomFotoPrev'); if(/\.pdf$/i.test(it.nome)){ pv.removeAttribute('src'); pv.style.display = 'none'; } else { pv.src = URL.createObjectURL(it.f); pv.style.display = ''; }
+        toast('Arquivo escolhido (' + it.nome + ') — ele é guardado quando você salvar o cupom.', 'ok');
       }
       ctl.fechar();
     })});
@@ -7398,7 +7408,7 @@ async function fotoCupomAcao(id){
   if(c.foto){
     const h = await pastaGarantir(true);
     if(!h) return toast('Foto guardada como "' + c.foto + '". Escolha a pasta (em Compras > Foto do cupom) para o sistema conseguir abrir.', 'alerta');
-    try{ const f = await (await h.getFileHandle(c.foto)).getFile(); window.open(URL.createObjectURL(f), '_blank'); }
+    try{ const pt = c.foto.split('/'), arq = pt.pop(); let dir = h; for(const sub of pt) dir = await dir.getDirectoryHandle(sub); const f = await (await dir.getFileHandle(arq)).getFile(); window.open(URL.createObjectURL(f), '_blank'); }
     catch(e){ toast('Não achei "' + c.foto + '" na pasta escolhida.', 'alerta'); }
     return;
   }
@@ -7408,7 +7418,7 @@ async function fotoCupomAcao(id){
 function fotoAnexarArquivo(c){
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
   inp.onchange = async () => {
-    if(!inp.files[0]) return; const nome = fotoNomeArquivo(c);
+    if(!inp.files[0]) return; const nome = fotoNomeArquivo(c, inp.files[0]);
     try{ const onde = await fotoGuardarCupom(inp.files[0], nome); c.foto = nome; salvar('compras'); renderCompras(); toast('Foto ' + (onde === 'pasta' ? 'guardada na pasta' : 'baixada para Downloads') + ': ' + nome, 'ok'); }
     catch(e){ toast('Não consegui guardar a foto: ' + e.message, 'erro'); }
   };
@@ -7480,7 +7490,7 @@ function cadastrarCupom(){
     if(despesaIds.length > 1) compra.despesaIds = despesaIds;
   }
   if(FOTO_CUPOM_PENDENTE){
-    const fArq = FOTO_CUPOM_PENDENTE, nomeFoto = fotoNomeArquivo(compra); compra.foto = nomeFoto;
+    const fArq = FOTO_CUPOM_PENDENTE, nomeFoto = fotoNomeArquivo(compra, FOTO_CUPOM_PENDENTE); compra.foto = nomeFoto;
     const orig = FOTO_CUPOM_ORIGEM; FOTO_CUPOM_ORIGEM = null;
     fotoGuardarCupom(fArq, nomeFoto, orig).then(onde => toast('📷 Foto ' + (onde === 'pasta' ? 'guardada na pasta' : 'baixada para Downloads') + ': ' + nomeFoto, 'ok'))
       .catch(e => toast('O cupom foi salvo, mas a foto não: ' + e.message, 'alerta'));
