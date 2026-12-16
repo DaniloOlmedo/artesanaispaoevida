@@ -1693,6 +1693,15 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
     <button class="btn cinza pequeno" type="button" onclick="adicionarLinhaCupom()" style="margin:6px 0">+ Adicionar item</button>
     <label for="cupomItens">Observações / itens em texto livre</label>
     <textarea id="cupomItens" rows="2" placeholder="Ex: promoção, forma de pagamento..."></textarea>
+    <div class="bloco-foto-cupom" style="margin:8px 0;padding:10px;border:1px dashed #b9b9b0;border-radius:10px">
+      <label for="cupomFoto" style="font-weight:600">📷 Foto do cupom (guarda na sua pasta)</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+        <input type="file" id="cupomFoto" accept="image/*" onchange="fotoCupomEscolhida(this)">
+        <button class="btn cinza pequeno" type="button" onclick="pastaCuponsEscolher()">📁 Escolher pasta</button>
+        <img id="cupomFotoPrev" alt="" style="display:none;height:56px;border-radius:6px;border:1px solid #ddd">
+      </div>
+      <div class="dica" id="fotoPastaStatus" style="margin-top:4px"></div>
+    </div>
     <label class="linha"><input type="checkbox" id="cupomAtualizarPrecos" checked> Atualizar o preço dos insumos com os itens informados</label>
     <label>Pagamento</label>
     <div class="grupo-botoes" id="cupomPagamentoTipo">
@@ -7285,6 +7294,80 @@ function atualizarPrecosInsumosDeItens(itensLista){
   });
   return {atualizados, criados, naoAchados};
 }
+/* ---------- foto do cupom: guarda o arquivo numa pasta do computador (ex: OneDrive) e só o NOME vai no sistema ---------- */
+let FOTO_CUPOM_PENDENTE = null;
+function pastaDB(){ return new Promise((res, rej) => { const r = indexedDB.open('pvPastaFotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function pastaLer(){ try{ const db = await pastaDB(); return await new Promise(res => { const q = db.transaction('h').objectStore('h').get('cupons'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }catch(e){ return null; } }
+async function pastaGravar(h){ const db = await pastaDB(); return new Promise((res, rej) => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(h, 'cupons'); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function pastaGarantir(pedir){
+  const h = await pastaLer(); if(!h) return null;
+  try{
+    let perm = await h.queryPermission({mode: 'readwrite'});
+    if(perm !== 'granted' && pedir) perm = await h.requestPermission({mode: 'readwrite'});
+    return perm === 'granted' ? h : null;
+  }catch(e){ return null; }
+}
+async function pastaStatusAtualizar(){
+  const el = $('fotoPastaStatus'); if(!el) return;
+  const h = await pastaLer();
+  el.textContent = h ? '📁 Pasta escolhida: ' + h.name + ' (a foto é gravada lá ao salvar o cupom).' : (window.showDirectoryPicker ? 'Nenhuma pasta escolhida ainda — clique em "Escolher pasta" (uma vez só) ou a foto será baixada para Downloads.' : 'Este navegador não deixa escolher pasta — a foto será baixada para Downloads.');
+}
+async function pastaCuponsEscolher(){
+  if(!window.showDirectoryPicker) return toast('Este navegador não permite escolher pasta. Use o Chrome ou o Edge no computador.', 'alerta');
+  try{ const h = await window.showDirectoryPicker({mode: 'readwrite', id: 'pvcupons'}); await pastaGravar(h); toast('Pasta "' + h.name + '" escolhida para guardar as fotos dos cupons.', 'ok'); pastaStatusAtualizar(); }
+  catch(e){ if(e && e.name !== 'AbortError') toast('Não consegui abrir a pasta: ' + e.message, 'erro'); }
+}
+function fotoCupomEscolhida(inp){
+  FOTO_CUPOM_PENDENTE = inp.files && inp.files[0] ? inp.files[0] : null;
+  const pv = $('cupomFotoPrev'); if(!pv) return;
+  if(FOTO_CUPOM_PENDENTE){ pv.src = URL.createObjectURL(FOTO_CUPOM_PENDENTE); pv.style.display = ''; } else { pv.removeAttribute('src'); pv.style.display = 'none'; }
+}
+function fotoCupomLimpar(){ FOTO_CUPOM_PENDENTE = null; const i = $('cupomFoto'); if(i) i.value = ''; const pv = $('cupomFotoPrev'); if(pv){ pv.removeAttribute('src'); pv.style.display = 'none'; } }
+function fotoNomeArquivo(c){
+  const lim = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  return (c.data || dataHoje()) + '_' + (lim(c.mercado) || 'compra') + '_cupom-' + (lim(c.numero) || String(c.id).slice(-5)) + '.jpg';
+}
+function fotoComprimir(file, max, q){
+  max = max || 1800; q = q || 0.82;
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)); const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? res(b) : rej(new Error('imagem inválida')), 'image/jpeg', q);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('não consegui ler a imagem')); };
+    img.src = url;
+  });
+}
+// Guarda a foto na pasta escolhida (ou baixa, se não houver pasta). Retorna 'pasta' ou 'baixado'.
+async function fotoGuardarCupom(file, nome){
+  const hp = pastaGarantir(true); // pede permissão logo, ainda dentro do clique do usuário
+  const blob = await fotoComprimir(file);
+  const h = await hp;
+  if(h){ const fh = await h.getFileHandle(nome, {create: true}); const w = await fh.createWritable(); await w.write(blob); await w.close(); return 'pasta'; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'baixado';
+}
+// Botão 📷 da lista: se o cupom já tem foto, abre; se não tem, anexa uma agora
+async function fotoCupomAcao(id){
+  const c = BD.compras.find(x => x.id === id); if(!c) return;
+  if(c.foto){
+    const h = await pastaGarantir(true);
+    if(!h) return toast('Foto guardada como "' + c.foto + '". Escolha a pasta (em Compras > Foto do cupom) para o sistema conseguir abrir.', 'alerta');
+    try{ const f = await (await h.getFileHandle(c.foto)).getFile(); window.open(URL.createObjectURL(f), '_blank'); }
+    catch(e){ toast('Não achei "' + c.foto + '" na pasta escolhida.', 'alerta'); }
+    return;
+  }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    if(!inp.files[0]) return; const nome = fotoNomeArquivo(c);
+    try{ const onde = await fotoGuardarCupom(inp.files[0], nome); c.foto = nome; salvar('compras'); renderCompras(); toast('Foto ' + (onde === 'pasta' ? 'guardada na pasta' : 'baixada para Downloads') + ': ' + nome, 'ok'); }
+    catch(e){ toast('Não consegui guardar a foto: ' + e.message, 'erro'); }
+  };
+  inp.click();
+}
 function cadastrarCupom(){
   lerLinhasCupom();
   const numero = $('cupomNum').value.trim(); const cnpj = $('cupomCNPJ').value.trim(); const mercado = $('cupomMercado').value.trim();
@@ -7350,9 +7433,14 @@ function cadastrarCupom(){
     compra.despesaId = despesaIds[0] || null;
     if(despesaIds.length > 1) compra.despesaIds = despesaIds;
   }
+  if(FOTO_CUPOM_PENDENTE){
+    const fArq = FOTO_CUPOM_PENDENTE, nomeFoto = fotoNomeArquivo(compra); compra.foto = nomeFoto;
+    fotoGuardarCupom(fArq, nomeFoto).then(onde => toast('📷 Foto ' + (onde === 'pasta' ? 'guardada na pasta' : 'baixada para Downloads') + ': ' + nomeFoto, 'ok'))
+      .catch(e => toast('O cupom foi salvo, mas a foto não: ' + e.message, 'alerta'));
+  }
   BD.compras.unshift(compra);
   if(atualizados || criados){ recalcularTudo(); }
-  ['cupomNum', 'cupomCNPJ', 'cupomMercado', 'cupomValor', 'cupomDesconto', 'cupomItens'].forEach(i => $(i).value = ''); LINHAS_CUPOM = []; renderLinhasCupom();
+  ['cupomNum', 'cupomCNPJ', 'cupomMercado', 'cupomValor', 'cupomDesconto', 'cupomItens'].forEach(i => $(i).value = ''); fotoCupomLimpar(); LINHAS_CUPOM = []; renderLinhasCupom();
   selecionarPagamentoCupom('vista'); selecionarFormaPagamentoCupom('dinheiro');
   salvar('compras', 'despesas', 'insumos', 'fichas', 'contasPagar'); renderCompras();
   toast('Cupom salvo.' + (parcelasGeradas ? ' ' + parcelasGeradas + ' parcela(s) criada(s) em Contas a pagar.' : '') + (atualizados ? ' ' + atualizados + ' preço(s) de insumo atualizado(s).' : '') + (criados ? ' ' + criados + ' insumo(s) novo(s) cadastrado(s).' : '') + (somaDiversos ? ' ' + brl(somaDiversos) + ' em "Diversos" (não entrou no estoque de insumos).' : '') + (Math.abs(fatorCupom - 1) > 0.001 ? ' ' + (fatorCupom < 1 ? 'Desconto' : 'Acréscimo') + ' do cupom considerado proporcionalmente no preço dos insumos.' : '') + (naoAchados.length ? ' Não atualizados: ' + naoAchados.join(', ') + '.' : ''), naoAchados.length ? 'alerta' : 'ok', {ms: 7000});
@@ -8135,12 +8223,13 @@ function renderCompras(){
   atualizarDatalistCategoriasCusto();
   renderContasPagar();
   if(!$('cupomData').value) $('cupomData').value = dataHoje();
+  pastaStatusAtualizar();
   if(!$('cupomItensLista').children.length && !LINHAS_CUPOM.length) renderLinhasCupom();
   selecionarPagamentoCupom(CUPOM_PAGAMENTO);
   const q = norm($('pesquisaCupom').value);
   const lista = BD.compras.filter(c => !q || norm(c.numero).includes(q) || norm(c.cnpj).includes(q) || norm(c.mercado).includes(q)).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   $('tabelaCompras').innerHTML = lista.length ? lista.map(c =>
-    '<tr><td>' + fmtData(c.data) + '</td><td>' + esc(c.numero) + '</td><td>' + esc(c.mercado) + (c.desconto > 0 ? ' <span class="tag" style="background:#e6f4ea;color:#1b5e20" title="Desconto recebido nesta compra">🏷️ −' + brl(c.desconto) + '</span>' : '') + ((c.itensLista || []).length ? ' <span class="tag" title="' + esc(c.itensLista.map(i => i.nome).join(', ')) + '">' + c.itensLista.length + ' item(ns)</span>' : '') + (c.formaPagamento ? ' <span class="tag cinza">' + esc(rotForma[c.formaPagamento] || c.formaPagamento) + '</span>' : (c.contasPagarGrupoId || (c.contasPagarGrupoIds && c.contasPagarGrupoIds.length) ? ' <span class="tag laranja">📅 a prazo</span>' : '')) + '</td><td>' + esc(c.cnpj || '—') + '</td><td class="n">' + brl(c.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="editarCompra(\'' + c.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="excluirCompra(\'' + c.id + '\')" aria-label="Excluir">✕</button></td></tr>'
+    '<tr><td>' + fmtData(c.data) + '</td><td>' + esc(c.numero) + '</td><td>' + esc(c.mercado) + (c.desconto > 0 ? ' <span class="tag" style="background:#e6f4ea;color:#1b5e20" title="Desconto recebido nesta compra">🏷️ −' + brl(c.desconto) + '</span>' : '') + ((c.itensLista || []).length ? ' <span class="tag" title="' + esc(c.itensLista.map(i => i.nome).join(', ')) + '">' + c.itensLista.length + ' item(ns)</span>' : '') + (c.formaPagamento ? ' <span class="tag cinza">' + esc(rotForma[c.formaPagamento] || c.formaPagamento) + '</span>' : (c.contasPagarGrupoId || (c.contasPagarGrupoIds && c.contasPagarGrupoIds.length) ? ' <span class="tag laranja">📅 a prazo</span>' : '')) + '</td><td>' + esc(c.cnpj || '—') + '</td><td class="n">' + brl(c.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="fotoCupomAcao(\'' + c.id + '\')" aria-label="Foto do cupom" title="' + (c.foto ? 'Abrir a foto: ' + esc(c.foto) : 'Anexar foto do cupom') + '">' + (c.foto ? '📷' : '➕📷') + '</button><button class="btn cinza pequeno" onclick="editarCompra(\'' + c.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="excluirCompra(\'' + c.id + '\')" aria-label="Excluir">✕</button></td></tr>'
   ).join('') : '<tr><td colspan="6"><div class="vazio">Nenhum cupom cadastrado.</div></td></tr>';
   const descLista = r2(soma(lista, c => c.desconto || 0));
   $('somaCompras').innerHTML = brl(soma(lista, c => c.valor)) + (descLista > 0 ? '<br><small class="suave" title="Já abatido do valor pago — não subtraia de novo">🏷️ descontos recebidos: ' + brl(descLista) + '</small>' : '');
