@@ -1684,6 +1684,7 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
       <div><label for="cupomMercado">Mercado / loja / fornecedor</label><input type="text" id="cupomMercado" list="listaFornecedoresSugeridos" placeholder="Nome do estabelecimento" autocomplete="off" oninput="preencherCNPJDoFornecedor()" onblur="preencherCNPJDoFornecedor()"></div>
       <div><label for="cupomData">Data da compra</label><input type="date" id="cupomData"></div>
       <div><label for="cupomValor">Valor total R$</label><input type="number" step="0.01" id="cupomValor" placeholder="0,00" inputmode="decimal" oninput="atualizarResumoCupom('cl_')"></div>
+      <div><label for="cupomDesconto">🏷️ Desconto recebido R$</label><input type="number" step="0.01" id="cupomDesconto" placeholder="0,00" inputmode="decimal" oninput="cupomDescontoDigitado()" title="Preenche sozinho quando os itens somam mais que o valor total. Ou digite o desconto e o valor total é calculado."></div>
     </div>
     <h3>Itens comprados (opcional)</h3>
     <div class="dica">Informe os itens para atualizar o preço dos insumos e acompanhar a variação. Pode digitar o preço por kg/litro/unidade (igual na etiqueta do mercado) que o valor total é calculado sozinho — e aparece embaixo se o preço subiu ou caiu em relação ao que já estava cadastrado. Se a soma dos itens não bater com o "Valor total" (por causa de desconto ou acréscimo no cupom), a diferença é repartida proporcionalmente entre os itens na hora de atualizar o preço dos insumos e dividir insumos × diversos.</div>
@@ -6414,6 +6415,8 @@ function renderDRE(){
   h += linha('− Custos fixos (estimativa)', 'aluguel, energia, internet, celular, combustível — valores do cadastro de Custos', -X.fixoEst, X.fixoEst > 0 ? 'erro' : '');
   h += linha('− Perdas', 'comida produzida que não foi vendida', -X.perdas, X.perdas > 0 ? 'erro' : '');
   h += linha('= RESULTADO: o que sobrou de verdade', DRE_SEL === 'ano' ? 'soma dos meses do ano' : 'neste mês', X.resultado, X.resultado < 0 ? 'erro' : 'ok', true);
+  { const dr = descontosRecebidos(DRE_SEL === 'ano' ? ano : DRE_SEL);
+    if(dr > 0) h += linha('🏷️ Descontos recebidos nas compras', 'informativo — já estão abatidos do valor pago; não entram na conta de novo', dr, 'ok'); }
   $('dreConta').innerHTML = h;
   // tabela completa (visível, com cores)
   const fm = v => typeof v === 'string' ? v : brl(v);
@@ -6797,6 +6800,9 @@ function clRecalcPreco(i, pfx){
 // Mostra, embaixo da linha, o preço atual cadastrado no insumo x o preço novo desta compra (se subiu, caiu ou ficou igual)
 function clAtualizarComparacao(i, pfx){
   pfx = pfx || 'cl_';
+  try{ clAtualizarComparacaoItem(i, pfx); }finally{ atualizarResumoCupom(pfx); }
+}
+function clAtualizarComparacaoItem(i, pfx){
   const el = $(pfx + 'cmp' + i); if(!el) return;
   const nome = $(pfx + 'n' + i) ? $(pfx + 'n' + i).value.trim() : '';
   const unid = $(pfx + 'u' + i) ? $(pfx + 'u' + i).value : 'kg';
@@ -6813,7 +6819,6 @@ function clAtualizarComparacao(i, pfx){
   const seta = delta > 0.5 ? '🔺' : delta < -0.5 ? '🔻' : '➡️';
   const cls = delta > 0.5 ? 'erro' : delta < -0.5 ? 'ok' : 'suave';
   el.innerHTML = 'Cadastrado: <b>' + brl(precoAtual) + '/' + esc(unid) + '</b> → nesta compra: <b>' + brl(precoNovo) + '/' + esc(unid) + '</b> <span class="' + cls + '">' + seta + ' ' + (delta >= 0 ? '+' : '') + fmt(delta, 1) + '%</span>';
-  atualizarResumoCupom(pfx);
 }
 // Calcula o fator entre o valor total pago e a soma dos itens informados (ex: desconto ou acréscimo do cupom)
 function fatorAjusteCupom(itensLista, valorTotal){
@@ -6829,15 +6834,31 @@ function itensComAjusteCupom(itensLista, valorTotal){
 }
 // Mostra, embaixo da lista de itens, se a soma bate com o "Valor total" do cupom — e avisa que a diferença (desconto/acréscimo)
 // é repartida proporcionalmente entre os itens pra não distorcer o preço dos insumos nem a divisão insumos × diversos.
+// Digitou o desconto recebido → o valor total passa a ser (soma dos itens − desconto), sem calculadora
+function cupomDescontoDigitado(){
+  lerLinhasCupom();
+  const subtotal = r2(soma(LINHAS_CUPOM, l => parseNum(l.valor)));
+  const desc = parseNum($('cupomDesconto').value);
+  if(subtotal > 0 && desc >= 0 && desc < subtotal) $('cupomValor').value = r2(subtotal - desc).toFixed(2);
+  atualizarResumoCupom('cl_');
+}
+// Soma dos descontos recebidos nas compras de um período (prefixo "AAAA" ou "AAAA-MM")
+function descontosRecebidos(prefixo){
+  return r2(soma((BD.compras || []).filter(c => (c.data || '').startsWith(prefixo || '')), c => c.desconto || 0));
+}
 function atualizarResumoCupom(pfx){
   pfx = pfx || 'cl_';
   const el = $(pfx === 'ecl_' ? 'ecResumoCupom' : 'cupomResumoItens'); if(!el) return;
+  // lê o que está digitado agora na tela (antes o resumo usava a cópia antiga e ignorava a linha recém-preenchida)
+  if(pfx === 'ecl_'){ if(typeof lerLinhasEdicaoCompra === 'function' && LINHAS_EDICAO_COMPRA.length) lerLinhasEdicaoCompra(); } else if(LINHAS_CUPOM.length) lerLinhasCupom();
   const linhas = pfx === 'ecl_' ? LINHAS_EDICAO_COMPRA : LINHAS_CUPOM;
   const subtotal = r2(soma(linhas, l => parseNum(l.valor)));
   const valorEl = pfx === 'ecl_' ? document.getElementById('mf_valor') : $('cupomValor');
   const valorTotal = valorEl ? parseNum(valorEl.value) : 0;
+  const dEl = pfx === 'ecl_' ? null : $('cupomDesconto');
   if(!(subtotal > 0) || !(valorTotal > 0)){ el.innerHTML = ''; return; }
   const diff = r2(subtotal - valorTotal);
+  if(dEl && document.activeElement !== dEl) dEl.value = diff > 0.004 ? diff.toFixed(2) : '';
   if(Math.abs(diff) < 0.01){ el.innerHTML = ''; return; }
   const perc = subtotal > 0 ? Math.abs(diff) / subtotal * 100 : 0;
   const rotulo = diff > 0 ? '🏷️ Desconto identificado' : '➕ Acréscimo identificado';
@@ -7271,7 +7292,10 @@ function cadastrarCupom(){
   if(valor <= 0) return toast('Informe o valor total da compra.', 'alerta');
   if(!numero && !mercado) return toast('Informe o nº do cupom ou o nome do mercado.', 'alerta');
   const itensLista = LINHAS_CUPOM.map(l => ({nome: String(l.nome).trim(), qtd: parseNum(l.qtd), unid: l.unid, precoUnit: parseNum(l.precoUnit) || null, valor: parseNum(l.valor), insumo: l.insumo !== false})).filter(l => l.nome && l.qtd > 0 && l.valor > 0);
-  const compra = {id: uid(), numero, cnpj, mercado, data, valor, itens: $('cupomItens').value.trim(), itensLista, formaPagamento: CUPOM_PAGAMENTO === 'vista' ? CUPOM_FORMA_PAGAMENTO : null};
+  const descSub = r2(soma(itensLista, l => l.valor));
+  const descDigitado = parseNum($('cupomDesconto').value);
+  const descontoCupom = itensLista.length && descSub > valor ? r2(descSub - valor) : (descDigitado > 0 ? r2(descDigitado) : 0);
+  const compra = {id: uid(), numero, cnpj, mercado, data, valor, ...(descontoCupom > 0 ? {desconto: descontoCupom} : {}), itens: $('cupomItens').value.trim(), itensLista, formaPagamento: CUPOM_PAGAMENTO === 'vista' ? CUPOM_FORMA_PAGAMENTO : null};
   // se o fornecedor já está cadastrado mas ainda não tem CNPJ salvo, aproveita o que foi digitado aqui pra completar o cadastro
   if(mercado && cnpj){
     const fExistente = acharFornecedorPorNome(mercado);
@@ -7328,7 +7352,7 @@ function cadastrarCupom(){
   }
   BD.compras.unshift(compra);
   if(atualizados || criados){ recalcularTudo(); }
-  ['cupomNum', 'cupomCNPJ', 'cupomMercado', 'cupomValor', 'cupomItens'].forEach(i => $(i).value = ''); LINHAS_CUPOM = []; renderLinhasCupom();
+  ['cupomNum', 'cupomCNPJ', 'cupomMercado', 'cupomValor', 'cupomDesconto', 'cupomItens'].forEach(i => $(i).value = ''); LINHAS_CUPOM = []; renderLinhasCupom();
   selecionarPagamentoCupom('vista'); selecionarFormaPagamentoCupom('dinheiro');
   salvar('compras', 'despesas', 'insumos', 'fichas', 'contasPagar'); renderCompras();
   toast('Cupom salvo.' + (parcelasGeradas ? ' ' + parcelasGeradas + ' parcela(s) criada(s) em Contas a pagar.' : '') + (atualizados ? ' ' + atualizados + ' preço(s) de insumo atualizado(s).' : '') + (criados ? ' ' + criados + ' insumo(s) novo(s) cadastrado(s).' : '') + (somaDiversos ? ' ' + brl(somaDiversos) + ' em "Diversos" (não entrou no estoque de insumos).' : '') + (Math.abs(fatorCupom - 1) > 0.001 ? ' ' + (fatorCupom < 1 ? 'Desconto' : 'Acréscimo') + ' do cupom considerado proporcionalmente no preço dos insumos.' : '') + (naoAchados.length ? ' Não atualizados: ' + naoAchados.join(', ') + '.' : ''), naoAchados.length ? 'alerta' : 'ok', {ms: 7000});
@@ -7404,6 +7428,7 @@ function editarCompra(id){
         const itensAjustados = itensComAjusteCupom(itensLista, valor);
         const r = atualizarPrecos ? atualizarPrecosInsumosDeItens(itensAjustados) : {atualizados: 0, criados: 0, naoAchados: []};
         Object.assign(c, {data, numero, mercado, cnpj, valor, formaPagamento: forma, itens: obs, itensLista});
+        { const sub = r2(soma(itensLista, l => l.valor)); if(itensLista.length){ if(sub > valor) c.desconto = r2(sub - valor); else delete c.desconto; } }
         // despesa(s) vinculada(s) (compra à vista): reparte entre "Insumos avulsos" e "Diversos" do mesmo jeito que ao lançar o cupom
         const itensDiversos = itensAjustados.filter(l => l.insumo === false);
         const somaDiversos = r2(soma(itensDiversos, l => l.valor));
@@ -8115,9 +8140,10 @@ function renderCompras(){
   const q = norm($('pesquisaCupom').value);
   const lista = BD.compras.filter(c => !q || norm(c.numero).includes(q) || norm(c.cnpj).includes(q) || norm(c.mercado).includes(q)).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   $('tabelaCompras').innerHTML = lista.length ? lista.map(c =>
-    '<tr><td>' + fmtData(c.data) + '</td><td>' + esc(c.numero) + '</td><td>' + esc(c.mercado) + ((c.itensLista || []).length ? ' <span class="tag" title="' + esc(c.itensLista.map(i => i.nome).join(', ')) + '">' + c.itensLista.length + ' item(ns)</span>' : '') + (c.formaPagamento ? ' <span class="tag cinza">' + esc(rotForma[c.formaPagamento] || c.formaPagamento) + '</span>' : (c.contasPagarGrupoId || (c.contasPagarGrupoIds && c.contasPagarGrupoIds.length) ? ' <span class="tag laranja">📅 a prazo</span>' : '')) + '</td><td>' + esc(c.cnpj || '—') + '</td><td class="n">' + brl(c.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="editarCompra(\'' + c.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="excluirCompra(\'' + c.id + '\')" aria-label="Excluir">✕</button></td></tr>'
+    '<tr><td>' + fmtData(c.data) + '</td><td>' + esc(c.numero) + '</td><td>' + esc(c.mercado) + (c.desconto > 0 ? ' <span class="tag" style="background:#e6f4ea;color:#1b5e20" title="Desconto recebido nesta compra">🏷️ −' + brl(c.desconto) + '</span>' : '') + ((c.itensLista || []).length ? ' <span class="tag" title="' + esc(c.itensLista.map(i => i.nome).join(', ')) + '">' + c.itensLista.length + ' item(ns)</span>' : '') + (c.formaPagamento ? ' <span class="tag cinza">' + esc(rotForma[c.formaPagamento] || c.formaPagamento) + '</span>' : (c.contasPagarGrupoId || (c.contasPagarGrupoIds && c.contasPagarGrupoIds.length) ? ' <span class="tag laranja">📅 a prazo</span>' : '')) + '</td><td>' + esc(c.cnpj || '—') + '</td><td class="n">' + brl(c.valor) + '</td><td class="acoes"><button class="btn cinza pequeno" onclick="editarCompra(\'' + c.id + '\')" aria-label="Editar">✏️</button><button class="btn vermelho pequeno" onclick="excluirCompra(\'' + c.id + '\')" aria-label="Excluir">✕</button></td></tr>'
   ).join('') : '<tr><td colspan="6"><div class="vazio">Nenhum cupom cadastrado.</div></td></tr>';
-  $('somaCompras').textContent = brl(soma(lista, c => c.valor));
+  const descLista = r2(soma(lista, c => c.desconto || 0));
+  $('somaCompras').innerHTML = brl(soma(lista, c => c.valor)) + (descLista > 0 ? '<br><small class="suave" title="Já abatido do valor pago — não subtraia de novo">🏷️ descontos recebidos: ' + brl(descLista) + '</small>' : '');
 }
 
 /* ---------- produtos simples (bebidas / revenda) ---------- */
