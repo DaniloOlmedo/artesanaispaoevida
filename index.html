@@ -10330,6 +10330,7 @@ function aplicarSubAbas(id){
   const filhos = Array.from(sec.children).filter(c => !c.classList.contains('subabas'));
   const grupoDe = new Map();
   filhos.forEach(c => {
+    if(c.id === 'fila'){ grupoDe.set(c, cfg.findIndex(x => x[3] === 'fila')); return; }
     const h = c.querySelector('h2'); if(!h) return;
     const t = h.textContent; let g = cfg.findIndex(x => x[2].some(k => t.includes(k)));
     if(g < 0) g = cfg.length - 1;
@@ -10344,6 +10345,7 @@ function aplicarSubAbas(id){
 }
 function trocarSubAba(id, i){
   const cfgAba = SUBABAS[id] && SUBABAS[id][i];
+  if(cfgAba && cfgAba[3] === 'fila'){ SUBABA_ATUAL[id] = i; irPara('vendas'); return; } // Fila abre dentro de Vendas, sem sair da página
   if(cfgAba && cfgAba[3]){ irPara(cfgAba[3]); return; } // aba-atalho: em vez de trocar painel aqui, navega pra outra página
   SUBABA_ATUAL[id] = i; aplicarSubAbas(id);
   if(id === 'dashboard' || id === 'conciliacao') renderPagina(id);
@@ -10883,11 +10885,24 @@ const PAGINAS = ['inicio', 'locais', 'clientes', 'dashboard', 'vendas', 'fila', 
 let _pagina = 'inicio';
 const paginaAtual = () => _pagina;
 
+let FILA_ORIGEM = null;
+function filaPara(dentroDeVendas){
+  const f = $('fila'), v = $('vendas'); if(!f || !v) return;
+  if(dentroDeVendas){
+    if(!FILA_ORIGEM) FILA_ORIGEM = {pai: f.parentNode, antes: f.nextSibling};
+    if(f.parentNode !== v) v.appendChild(f);
+  } else if(FILA_ORIGEM && f.parentNode === v){
+    const a = FILA_ORIGEM.antes;
+    FILA_ORIGEM.pai.insertBefore(f, a && a.parentNode === FILA_ORIGEM.pai ? a : null);
+  }
+}
 function irPara(id){
   if(!PAGINAS.includes(id)) id = 'inicio';
   if(PAGINAS_AVANCADAS.includes(id) && !planoAvancado()){ toast('Esse recurso faz parte do plano avançado. Peça o código de ativação em Custos.', 'alerta', {ms: 6000}); id = 'custos'; }
   _pagina = id;
+  filaPara(id === 'vendas' && SUBABA_ATUAL.vendas === 1);
   document.querySelectorAll('.pagina').forEach(p => p.classList.toggle('visivel', p.id === id));
+  if($('fila') && $('fila').parentNode === $('vendas')) $('fila').classList.add('visivel');
   document.querySelectorAll('.nav-btn').forEach(b => {
     const on = b.dataset.p === id; b.classList.toggle('ativo', on);
     if(on && b.scrollIntoView) b.scrollIntoView({block: 'nearest', inline: 'center'});
@@ -10903,7 +10918,7 @@ function renderPagina(id){
     switch(id){
       case 'inicio': renderInicio(); break;
       case 'dashboard': renderDashboard(); if(!$('mesResumo').value) $('mesResumo').value = mesAtual(); renderResumoMensal(); renderDRE(); renderMei(); renderDasMei(); renderConferenciaCartao(); renderConferenciasCartaoLista(); break;
-      case 'vendas': renderVendasPagina(); break;
+      case 'vendas': renderVendasPagina(); if(SUBABA_ATUAL.vendas === 1) renderFila(); break;
       case 'locais': renderLocais(); break;
       case 'clientes': renderClientes(); break;
       case 'fila': renderFila(); break;
