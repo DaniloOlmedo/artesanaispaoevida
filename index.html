@@ -292,7 +292,7 @@ hr{border:none;border-top:1px solid var(--borda);margin:14px 0}
   .comanda-impressao .item{margin:8px 0 2px;font-size:27px;font-weight:bold;line-height:1.25}
   .comanda-impressao .cons{font-size:23px;font-weight:bold;margin-left:12px;line-height:1.25}
   .comanda-impressao .corte-item{font-size:29px;font-weight:bold;margin:0 0 4px 12px;line-height:1.25}
-  .comanda-impressao .obs-caixa{font-size:20px;font-weight:bold;margin:4px 0 8px 12px;line-height:1.25;border:2px solid #000;padding:4px 6px;display:inline-block}
+  .comanda-impressao .obs-caixa{font-size:30px;font-weight:bold;margin:4px 0 8px 12px;line-height:1.25;border:2px solid #000;padding:4px 6px;display:inline-block}
   .comanda-impressao .total{text-align:center;font-size:17px;font-weight:bold;margin-top:8px;border-top:2px solid #000;padding-top:6px}
   .comanda-impressao .linha{border-bottom:2px dashed #666;margin:6px 0}
   #areaRelatorio{font-family:Arial,sans-serif;font-size:12px;color:#000;padding:10mm}
@@ -5629,7 +5629,7 @@ function comandaLinhasImagem(pid){
       const cons = l.tipoConsumo === 'local' ? 'CONSUMO NO LOCAL' : l.tipoConsumo === 'viagem' ? 'PARA VIAGEM' : '';
       if(cons) add('[' + cons + ']', {tam: 32, centro: false, negrito: true});
       if(l.corte) add('✂ CORTE: ' + l.corte.toUpperCase(), {tam: 38, centro: false, negrito: true});
-      if(l.observacao) add(l.observacao.toUpperCase(), {tam: 22, centro: false, negrito: true, espacoAntes: 4, caixa: true});
+      if(l.observacao) add(l.observacao.toUpperCase(), {tam: 36, centro: false, negrito: true, espacoAntes: 6, caixa: true});
     });
   });
   linha();
