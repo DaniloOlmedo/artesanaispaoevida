@@ -5306,7 +5306,7 @@ function abrirEscolhaComanda(){
   // Mostra o mais recente primeiro e destacado, pra não confundir com um pedido antigo já entregue.
   const linhas = pend.slice().reverse().map(p => {
     const destaque = p.pedidoId === maisRecenteId;
-    return '<button type="button" class="btn ' + (destaque ? '' : 'cinza') + ' bloco" style="text-align:left;margin-top:6px' + (destaque ? ';border:2px solid var(--laranja);background:var(--realce2)' : '') + '" onclick="escolherComandaAberta(\'' + p.pedidoId + '\')"><b>' + (destaque ? '🆕 MAIS RECENTE — ' : '') + (p.senha ? 'Nº ' + p.senha + ' — ' : '') + esc(p.cliente) + '</b><br><small class="suave">' + p.linhas.map(l => l.quantidade + 'x ' + esc(l.produto)).join(', ') + ' • ' + brl(p.total) + '</small></button>';
+    return '<button type="button" class="btn ' + (destaque ? '' : 'cinza') + ' bloco" style="text-align:left;margin-top:6px;color:#000' + (destaque ? ';border:2px solid var(--laranja);background:var(--realce2)' : '') + '" onclick="escolherComandaAberta(\'' + p.pedidoId + '\')"><b>' + (destaque ? '🆕 MAIS RECENTE — ' : '') + (p.senha ? 'Nº ' + p.senha + ' — ' : '') + esc(p.cliente) + '</b><br><small class="suave" style="color:#000">' + p.linhas.map(l => l.quantidade + 'x ' + esc(l.produto)).join(', ') + ' • ' + brl(p.total) + '</small></button>';
   }).join('');
   abrirModal({titulo: '🧾 Adicionar a qual pedido pendente?', html: '<div>' + linhas + '</div>', botoes: [{rotulo: 'Cancelar', classe: 'cinza'}]});
 }
