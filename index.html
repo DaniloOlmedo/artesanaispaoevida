@@ -292,7 +292,7 @@ hr{border:none;border-top:1px solid var(--borda);margin:14px 0}
   .comanda-impressao .item{margin:8px 0 2px;font-size:27px;font-weight:bold;line-height:1.25}
   .comanda-impressao .cons{font-size:23px;font-weight:bold;margin-left:12px;line-height:1.25}
   .comanda-impressao .corte-item{font-size:29px;font-weight:bold;margin:0 0 4px 12px;line-height:1.25}
-  .comanda-impressao .obs-caixa{font-size:23px;font-weight:bold;margin:4px 0 8px 12px;line-height:1.25;border:2px solid #000;padding:4px 6px;display:inline-block}
+  .comanda-impressao .obs-caixa{font-size:30px;font-weight:bold;margin:4px 0 8px 12px;line-height:1.25;border:2px solid #000;padding:4px 6px;display:inline-block}
   .comanda-impressao .total{text-align:center;font-size:17px;font-weight:bold;margin-top:8px;border-top:2px solid #000;padding-top:6px}
   .comanda-impressao .linha{border-bottom:2px dashed #666;margin:6px 0}
   #areaRelatorio{font-family:Arial,sans-serif;font-size:12px;color:#000;padding:10mm}
@@ -1024,6 +1024,16 @@ input,select,textarea{border-radius:10px;border-color:var(--campo-borda)}
     <div class="aviso">Escolha antes de começar a vender. Toda venda registrada a partir daqui fica marcada com esse local, para você comparar depois onde vende mais.</div>
     <div class="bloco-calc">
       <div><label for="localAtualSel">Local atual</label><select id="localAtualSel" onchange="definirLocalAtual()"></select></div>
+    </div>
+  </div>
+  <div class="painel">
+    <h2>🔁 Corrigir o local das vendas</h2>
+    <p class="suave">Use quando uma venda foi lançada com o local errado. Troca o local só das vendas do dia escolhido.</p>
+    <div class="linha-form" style="grid-template-columns:1fr 1fr 1fr auto">
+      <div><label for="clDe">Vendas marcadas como</label><select id="clDe"></select></div>
+      <div><label for="clPara">Passar para</label><select id="clPara"></select></div>
+      <div><label for="clData">Dia</label><input type="date" id="clData"></div>
+      <button class="btn" type="button" onclick="corrigirLocalVendas()">Corrigir</button>
     </div>
   </div>
   <div class="painel">
@@ -5629,7 +5639,7 @@ function comandaLinhasImagem(pid){
       const cons = l.tipoConsumo === 'local' ? 'CONSUMO NO LOCAL' : l.tipoConsumo === 'viagem' ? 'PARA VIAGEM' : '';
       if(cons) add('[' + cons + ']', {tam: 32, centro: false, negrito: true});
       if(l.corte) add('✂ CORTE: ' + l.corte.toUpperCase(), {tam: 38, centro: false, negrito: true});
-      if(l.observacao) add(l.observacao.toUpperCase(), {tam: 32, centro: false, negrito: true, espacoAntes: 6, caixa: true});
+      if(l.observacao) add(l.observacao.toUpperCase(), {tam: 36, centro: false, negrito: true, espacoAntes: 6, caixa: true});
     });
   });
   linha();
@@ -10259,8 +10269,31 @@ function renderLocalAtualNaTela(){
 }
 
 /* ---------- cadastro na aba Locais ---------- */
+function renderCorrigirLocal(){
+  const de = $('clDe'), para = $('clPara'); if(!de || !para) return;
+  const usados = Array.from(new Set(BD.vendas.map(v => v.local).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const atualDe = de.value, atualPara = para.value;
+  de.innerHTML = '<option value="">-- Escolha --</option>' + usados.map(n => '<option value="' + esc(n) + '"' + (n === atualDe ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+  para.innerHTML = '<option value="">-- Escolha --</option>' + BD.locais.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(l => '<option value="' + l.id + '"' + (l.id === atualPara ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('');
+  if($('clData') && !$('clData').value) $('clData').value = dataHoje();
+}
+async function corrigirLocalVendas(){
+  const de = $('clDe').value, paraId = $('clPara').value, dia = $('clData').value;
+  if(!de || !paraId || !dia) return toast('Escolha de qual local, para qual local e o dia.', 'alerta');
+  const para = BD.locais.find(l => l.id === paraId); if(!para) return;
+  if(para.nome === de) return toast('Os dois locais são iguais.', 'alerta');
+  const alvo = BD.vendas.filter(v => v.local === de && v.data === dia);
+  if(!alvo.length) return toast('Nenhuma venda desse dia com esse local.', 'alerta');
+  const total = r2(soma(alvo, v => v.valorTotal));
+  const ok = await confirmar('Trocar o local de ' + agruparPedidos(alvo).length + ' pedido(s) (' + alvo.length + ' itens, ' + brl(total) + ') de "' + de + '" para "' + para.nome + '" no dia ' + dia + '?', {ok: 'Trocar local'});
+  if(!ok) return;
+  alvo.forEach(v => { v.local = para.nome; });
+  salvarAgora('vendas');
+  renderLocais(); renderVendasPagina();
+  toast(alvo.length + ' venda(s) agora estão em "' + para.nome + '".', 'ok', {ms: 6000});
+}
 function renderLocais(){
-  renderLocalAtualNaTela();
+  renderLocalAtualNaTela(); renderCorrigirLocal();
   const lista = BD.locais.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   $('tabelaLocais').innerHTML = lista.length ? lista.map(l =>
     '<tr><td><b>' + esc(l.nome) + '</b>' + (l.id === BD.config.localAtual ? ' <span class="tag">vendendo agora</span>' : '') + '</td><td>' + esc(l.tipo) + '</td><td>' + esc(l.obs || '—') + '</td>' +
