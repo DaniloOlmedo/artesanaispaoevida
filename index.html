@@ -5282,6 +5282,7 @@ async function finalizarVenda(){
   limparCarrinho(false); renderVendas(true); atualizarBadges(); renderEstoque();
   toast(foiAComanda ? 'Adicionado à comanda nº ' + r.senha + ' (' + brl(r2(soma(linhasDoPedido(r.pedidoId), l => l.valorTotal))) + ' no total).' : 'Pedido nº ' + r.senha + ' registrado (' + brl(tot.total) + ').' + (est ? ' Previsão: ' + est.texto + '.' : '') + trocoMsg, 'ok', {ms: trocoMsg ? 9000 : 4000});
   if(imprimir) imprimirComandaPedido(r.pedidoId);
+  else if(foiAComanda && $('imprimirAuto').checked){ ACRESCIMO = {pid: String(r.pedidoId), ids: r.linhas.map(l => l.id)}; try{ imprimirComandaPedido(r.pedidoId); } finally{ ACRESCIMO = null; } }
 }
 
 /* ---------- comanda aberta: acrescentar itens a um pedido já criado e ainda não pago ---------- */
@@ -5326,11 +5327,14 @@ function comandaUnidades(l){
   for(let i = 0; i < n; i++) out.push(metades || [nome]);
   return out;
 }
+/* Acréscimo: só as linhas lançadas agora numa comanda já aberta (impressão da cozinha) */
+let ACRESCIMO = null;
 function comandaHTML(pid){
   const p = agruparPedidos(linhasDoPedido(pid))[0]; if(!p) return '';
+  if(ACRESCIMO && ACRESCIMO.pid === String(pid)){ p.linhas = p.linhas.filter(l => ACRESCIMO.ids.includes(l.id)); p.acrescimo = true; }
   const l0 = p.linhas[0]; const totem = l0.origem === 'totem';
   const formaTxt = l0.formaPagamento && l0.formaPagamento !== 'pendente' ? ' (' + (rotForma[l0.formaPagamento] || '').replace(/^\S+\s/, '').toUpperCase() + ')' : '';
-  const status = p.pago ? 'PAGO' + formaTxt : (l0.pagamentoPrevisto === 'pix' ? '*** AGUARDA PIX ' + brl(p.total) + ' ***' : '*** COBRAR ' + brl(p.total) + ' ***');
+  const status = p.acrescimo ? '*** ACRÉSCIMO - NÃO COBRAR AGORA ***' : p.pago ? 'PAGO' + formaTxt : (l0.pagamentoPrevisto === 'pix' ? '*** AGUARDA PIX ' + brl(p.total) + ' ***' : '*** COBRAR ' + brl(p.total) + ' ***');
   const prev = l0.estimativaMin && l0.criadoEm ? '<div class="prev">PREVISÃO: ' + horaDeMs(l0.criadoEm + l0.estimativaMin * 60000) + '</div>' : '';
   const retirar = l0.retirarEm ? '<div class="prev">RETIRAR ÀS ' + horaDeMs(l0.retirarEm) + '</div>' : '';
   let h = '<div class="marca">' + esc((BD.config.negocioEmoji || '') + ' ' + nomeNegocio().toUpperCase()).trim() + '</div>' + (l0.local ? '<div class="telefone-comanda">📍 ' + esc(l0.local.toUpperCase()) + '</div>' : '') + (totem ? '<div class="telefone-comanda">PEDIDO PELO TOTEM</div>' : '') + (p.senha ? '<div class="senha-c">Nº ' + p.senha + '</div>' : '') +
@@ -5601,9 +5605,10 @@ function exportarImagemUltima(){
 /* ---------- comanda em imagem (para impressoras sem AirPrint, que só imprimem via app/compartilhamento) ---------- */
 function comandaLinhasImagem(pid){
   const p = agruparPedidos(linhasDoPedido(pid))[0]; if(!p) return null;
+  if(ACRESCIMO && ACRESCIMO.pid === String(pid)){ p.linhas = p.linhas.filter(l => ACRESCIMO.ids.includes(l.id)); p.acrescimo = true; }
   const l0 = p.linhas[0]; const totem = l0.origem === 'totem';
   const formaTxt = l0.formaPagamento && l0.formaPagamento !== 'pendente' ? ' (' + (rotForma[l0.formaPagamento] || '').replace(/^\S+\s/, '').toUpperCase() + ')' : '';
-  const status = p.pago ? 'PAGO' + formaTxt : (l0.pagamentoPrevisto === 'pix' ? '*** AGUARDA PIX ' + brl(p.total) + ' ***' : '*** COBRAR ' + brl(p.total) + ' ***');
+  const status = p.acrescimo ? '*** ACRÉSCIMO - NÃO COBRAR AGORA ***' : p.pago ? 'PAGO' + formaTxt : (l0.pagamentoPrevisto === 'pix' ? '*** AGUARDA PIX ' + brl(p.total) + ' ***' : '*** COBRAR ' + brl(p.total) + ' ***');
   const L = [];
   const add = (texto, opts) => L.push(Object.assign({texto, tam: 20, negrito: false, centro: true, espacoAntes: 0}, opts || {}));
   const linha = () => L.push({linha: true, espacoAntes: 6});
