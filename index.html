@@ -4466,34 +4466,61 @@ function registrarPerda(id){
 }
 // Cortesia/degustação: um produto pronto (pizza, empanada...) dado de graça. Desconta o estoque de verdade
 // (receita inteira: ingredientes + embalagem) e registra o custo como perda, sem contar como venda/faturamento.
+function opcoesFichasCortesiaHTML(){
+  return '<option value="">-- Selecione --</option>' + BD.fichas.filter(f => f.ativo !== false).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(f => '<option value="' + f.id + '">' + esc(f.nome) + '</option>').join('');
+}
+function cortesiaMeioToggle(){
+  const on = document.getElementById('cort_meio').checked;
+  document.getElementById('cort_prod_box').style.display = on ? 'none' : '';
+  document.getElementById('cort_m1_box').style.display = on ? '' : 'none';
+  document.getElementById('cort_m2_box').style.display = on ? '' : 'none';
+}
 function abrirCortesia(){
   const catalogo = catalogoVenda(); if(!catalogo.length) return toast('Cadastre uma ficha ou produto com preço antes.', 'alerta');
   const html = '<div class="bloco-calc">' +
-    '<div><label for="cort_produto">Produto</label><select id="cort_produto">' + opcoesProdutosHTML() + '</select></div>' +
+    '<div id="cort_prod_box"><label for="cort_produto">Produto</label><select id="cort_produto">' + opcoesProdutosHTML() + '</select></div>' +
+    '<div style="grid-column:1/-1"><label><input type="checkbox" id="cort_meio" onchange="cortesiaMeioToggle()"> 🍕➗ Meio a meio (dois sabores)</label></div>' +
+    '<div id="cort_m1_box" style="display:none"><label for="cort_m1">Metade 1</label><select id="cort_m1">' + opcoesFichasCortesiaHTML() + '</select></div>' +
+    '<div id="cort_m2_box" style="display:none"><label for="cort_m2">Metade 2</label><select id="cort_m2">' + opcoesFichasCortesiaHTML() + '</select></div>' +
     '<div><label for="cort_qtd">Quantidade</label><input type="number" id="cort_qtd" value="1" min="1" inputmode="numeric"></div>' +
     '<div><label for="cort_consumo">Consumo</label><select id="cort_consumo"><option value="viagem">🥡 Viagem</option><option value="local">🍽️ Local</option></select></div>' +
     '<div><label for="cort_data">Data</label><input type="date" id="cort_data" value="' + dataHoje() + '"></div></div>' +
-    '<div class="aviso">Desconta do estoque a receita inteira (ingredientes + embalagem) e lança o custo como perda — motivo "Brinde / degustação" — no resultado do mês. Não entra como venda nem conta no teto do MEI.</div>';
+    '<div class="aviso">Desconta do estoque a receita inteira (ingredientes + embalagem) e lança o custo como perda — motivo "Brinde / degustação" — no resultado do mês. Não entra como venda nem conta no teto do MEI. No meio a meio, cada sabor entra pela metade dos ingredientes.</div>';
   abrirModal({titulo: '🎁 Cortesia / degustação', largo: true, html, botoes: [
     {rotulo: 'Cancelar', classe: 'cinza'},
     {rotulo: 'Registrar cortesia', fn: async ctl => {
-      const val = ctl.el.querySelector('#cort_produto').value; if(!val){ toast('Escolha o produto.', 'alerta'); return false; }
-      const [tipo, id] = val.split(':'); const p = acharProduto(tipo, id); if(!p) return false;
+      const meio = ctl.el.querySelector('#cort_meio').checked;
       const qtd = Math.max(1, Math.round(parseNum(ctl.el.querySelector('#cort_qtd').value, 1)));
       const tipoConsumo = ctl.el.querySelector('#cort_consumo').value;
       const data = ctl.el.querySelector('#cort_data').value || dataHoje();
-      const consTotal = consumoDoItem({tipo, produtoId: id, tipoConsumo, quantidade: qtd});
+      let item, nomeItem, custoUnit;
+      if(meio){
+        const id1 = ctl.el.querySelector('#cort_m1').value, id2 = ctl.el.querySelector('#cort_m2').value;
+        const f1 = BD.fichas.find(f => f.id === id1), f2 = BD.fichas.find(f => f.id === id2);
+        if(!f1 || !f2){ toast('Escolha os dois sabores.', 'alerta'); return false; }
+        if(id1 === id2){ toast('Escolha dois sabores diferentes (senão é só o produto inteiro).', 'alerta'); return false; }
+        item = {tipo: 'meio', metade1: id1, metade2: id2};
+        nomeItem = '½ ' + f1.nome + ' + ½ ' + f2.nome;
+        custoUnit = custoUnitItem({...item, tipoConsumo});
+      } else {
+        const val = ctl.el.querySelector('#cort_produto').value; if(!val){ toast('Escolha o produto.', 'alerta'); return false; }
+        const [tipo, id] = val.split(':'); const p = acharProduto(tipo, id); if(!p) return false;
+        item = {tipo, produtoId: id};
+        nomeItem = p.nome;
+        custoUnit = custoUnitDoProduto(tipo, id, tipoConsumo);
+      }
+      const consTotal = consumoDoItem({...item, tipoConsumo, quantidade: qtd});
       const faltas = faltasDeEstoque(consTotal);
       if(faltas.length){
         const txt = faltas.map(f => f.nome + ' (precisa ' + fmt(f.precisa, 0) + ', disponível ' + fmt(f.disponivel, 0) + ')').join('\n');
         if(!BD.config.semEstoque && !await confirmar('Estoque insuficiente:\n' + txt + '\n\nRegistrar mesmo assim?', {ok: 'Registrar mesmo assim'})) return false;
       }
       baixarConsumo(consTotal);
-      const custoTotal = r2(custoUnitDoProduto(tipo, id, tipoConsumo) * qtd);
-      const pe = {id: uid(), data, nome: p.nome, qtd, motivo: 'Brinde / degustação', valor: custoTotal};
+      const custoTotal = r2(custoUnit * qtd);
+      const pe = {id: uid(), data, nome: nomeItem, qtd, motivo: 'Brinde / degustação', valor: custoTotal};
       BD.perdas.unshift(pe);
       salvarAgora('perdas', 'estoqueComponentes'); renderEstoque(); atualizarBadges();
-      toast('🎁 Cortesia registrada: ' + qtd + 'x ' + p.nome + ' (custo ' + brl(custoTotal) + ').', 'ok', {ms: 10000, acao: {rotulo: 'Desfazer', fn: () => {
+      toast('🎁 Cortesia registrada: ' + qtd + 'x ' + nomeItem + ' (custo ' + brl(custoTotal) + ').', 'ok', {ms: 10000, acao: {rotulo: 'Desfazer', fn: () => {
         BD.perdas = BD.perdas.filter(x => x.id !== pe.id); devolverConsumo(consTotal);
         salvarAgora('perdas', 'estoqueComponentes'); renderEstoque(); atualizarBadges(); toast('Cortesia desfeita, estoque devolvido.', 'ok');
       }}});
